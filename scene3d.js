@@ -2,48 +2,48 @@
 
 /* =========================================================
    3D SCENE — raw WebGL, no dependencies.
-   Every section has its own shape, drawn only inside that
-   section. As a section scrolls in, its particles assemble
-   out of the previous section's shape:
+   One continuous world. Scrolling flies the camera along -z
+   from stop to stop, like a forward pass through a network:
 
-     hero        brain among loose neurons (drag to rotate)
-     experience  tunnel you travel through
-     stack       stacked network layers
-     projects    embedding clusters
-     about       a model inside the system around it
-     contact     rings around the call to action
+     home        a brain; scrolling dives inside it
+     about       one neuron, whose axon leads to the next stop
+     experience  a neural network, one hidden layer per role
+     projects    a transformer, one block per pipeline step
+     stack       an embedding space, one cluster per skill group
+     contact     a synapse, where a connection happens
 
-   While html.intro is set, the brain forms large in the middle
-   of the screen; it then glides to its place in the hero.
-
-   If WebGL is unavailable the page keeps its original 2D hero.
+   main.js owns the page (window.journey) and says where the
+   reader is; this file draws it. Without WebGL, or with
+   reduced motion, the page stays an ordinary document.
    ========================================================= */
 (function scene3d() {
   const root   = document.documentElement;
   const canvas = document.getElementById('scene3d');
-  if (!canvas) return;
-
+  const trip   = window.journey;
+  if (!canvas || !trip || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const gl = canvas.getContext('webgl', { alpha: false, antialias: true, depth: false });
   if (!gl) return;
 
-  const small  = window.matchMedia('(max-width: 768px)');
-  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const COUNT  = small.matches ? 6000 : 15000;
-  const LINKED = 900;        // particles that also get connecting lines
-  const CAM    = 4;          // camera distance; at z=0 the view is 2 units tall
-  const TUNNEL_LEN = 12;
+  const small = window.matchMedia('(max-width: 768px)');
+  const MANY  = small.matches ? 0.5 : 1;       // particle budget
+  const FOCAL = 2.414;                         // 45 degree field of view
 
   /* ---------- helpers ---------- */
   const rnd   = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
-  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const lerp  = (a, b, t) => a + (b - a) * t;
+  const ease  = t => t * t * t * (t * (t * 6 - 15) + 10);
   const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+  const add   = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+  const mix3  = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  const unit  = v => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot   = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
   function onSphere() {
     const z = rnd(-1, 1), a = rnd(Math.PI * 2), r = Math.sqrt(1 - z * z);
     return [r * Math.cos(a), r * Math.sin(a), z];
   }
-
   function hash(x, y, z) {
     const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
     return s - Math.floor(s);
@@ -56,344 +56,563 @@
     return lerp(lerp(row(0, 0), row(1, 0), v), lerp(row(0, 1), row(1, 1), v), w);
   }
 
-  /* ---------- shapes: each returns [x, y, z, tone 0..1] ---------- */
-  function brain() {
-    const part = Math.random();
+  /* ---------- geometry ----------
+     Every vertex: x y z, hue, size, seed, group, path.
+     hue    position in the palette: 0 violet 1 cyan 2 pink 3 green 4 amber 5 white
+     size   points: diameter in world units; lines: brightness
+     group  what lights up together (a layer, a block, a cluster)
+     path   distance along a fibre, for the signals; -1 for none        */
+  const STRIDE = 8;
+  function mesh(z0, z1) {
+    const pts = [], lin = [];
+    return {
+      z0, z1, pts, lin,
+      dot(p, hue, size, group = 0, path = -1) { pts.push([p[0], p[1], p[2], hue, size, Math.random(), group, path]); },
+      line(a, b, hue, bright, group = 0, pa = -1, pb = pa, hueB = hue) {
+        const s = Math.random();
+        lin.push([a[0], a[1], a[2], hue, bright, s, group, pa], [b[0], b[1], b[2], hueB, bright, s, group, pb]);
+      },
+    };
+  }
 
+  function brainPoint() {
+    const part = Math.random();
     if (part < 0.04) {                                   // brain stem
-      const a = rnd(Math.PI * 2), h = Math.random();
-      const r = 0.1 - h * 0.03;
-      return [Math.cos(a) * r, -0.42 - h * 0.42, -0.2 - h * 0.12 + Math.sin(a) * r, 0.1];
+      const a = rnd(Math.PI * 2), h = Math.random(), r = 0.1 - h * 0.03;
+      return [Math.cos(a) * r, -0.42 - h * 0.42, -0.2 - h * 0.12 + Math.sin(a) * r, 0.2];
     }
     if (part < 0.16) {                                   // cerebellum, finely ridged
       let d;
       do { d = onSphere(); } while (Math.abs(Math.sin(d[1] * 17)) < 0.45);
-      return [d[0] * 0.42, -0.42 + d[1] * 0.23, -0.6 + d[2] * 0.3, 0.55];
+      return [d[0] * 0.42, -0.42 + d[1] * 0.23, -0.6 + d[2] * 0.3, 1.1];
     }
     for (;;) {                                           // folded hemispheres
       const d = onSphere(), side = d[0] < 0 ? -1 : 1;
-      let x = d[0] * 0.68 * (1 - 0.16 * d[2]);
-      let y = d[1] * (d[1] > 0 ? 0.7 : 0.42);
-      let z = d[2] * 0.98;
+      let x = d[0] * 0.68 * (1 - 0.16 * d[2]), y = d[1] * (d[1] > 0 ? 0.7 : 0.42), z = d[2] * 0.98;
       if (part < 0.34) {                                 // temporal lobes
-        x = side * 0.44 + d[0] * 0.2;
-        y = -0.27 + d[1] * 0.2;
-        z = 0.14 + d[2] * 0.46;
+        x = side * 0.44 + d[0] * 0.2; y = -0.27 + d[1] * 0.2; z = 0.14 + d[2] * 0.46;
       }
       const fold = Math.abs(Math.sin(noise(x * 3 + 9, y * 3 + 5, z * 3 + 7) * 11));
-      if (Math.random() > 0.02 + 0.98 * clamp((fold - 0.5) / 0.2, 0, 1)) continue;
-      const s = 0.93 + 0.08 * fold;
-      const gap = Math.exp(-Math.pow(x / 0.09, 2));      // central fissure
-      return [x * s + side * 0.035, y * s - (d[1] > 0 ? 0.14 * gap : 0), z * s, clamp(fold * 0.45 + d[2] * 0.25, 0, 1)];
+      if (Math.random() > 0.02 + 0.98 * clamp((fold - 0.5) / 0.2)) continue;
+      const s = 0.93 + 0.08 * fold, gap = Math.exp(-Math.pow(x / 0.09, 2));
+      return [x * s + side * 0.035, y * s - (d[1] > 0 ? 0.14 * gap : 0), z * s, clamp(fold * 0.9 + d[2] * 0.5, 0, 1.9)];
     }
   }
 
-  // Loose neurons filling the space around the brain
-  function neurons() {
-    return [rnd(-4.2, 4.2), rnd(-2, 2), rnd(-4, 1.2), Math.random()];
+  function web(m, nodes, reach, count, draw) {           // join neighbours
+    for (let i = 0; i < nodes.length; i++) {
+      const near = [];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const d = Math.hypot(nodes[i][0] - nodes[j][0], nodes[i][1] - nodes[j][1], nodes[i][2] - nodes[j][2]);
+        if (d < reach) near.push([d, j]);
+      }
+      near.sort((a, b) => a[0] - b[0]).slice(0, count).forEach(n => draw(nodes[i], nodes[n[1]]));
+    }
   }
 
-  function tunnel() {
-    const rib = Math.random() < 0.6;
-    const a = rib ? rnd(Math.PI * 2) : Math.floor(rnd(14)) / 14 * Math.PI * 2;
-    const z = rib ? Math.floor(rnd(20)) / 20 * TUNNEL_LEN : rnd(TUNNEL_LEN);
-    const r = 1.5 + gauss() * 0.05;
-    return [Math.cos(a) * r * 1.35, Math.sin(a) * r, z, rib ? 0.15 : 0.6];
+  function buildBrain() {
+    const m = mesh(1.6, -1.6), S = 1.5, nodes = [];
+    for (let i = 0; i < 17000 * MANY; i++) {
+      const p = brainPoint(), q = [p[0] * S, p[1] * S, p[2] * S];
+      m.dot(q, p[3], rnd(0.008, 0.02), 0, p[2] * 0.4 + p[1] * 0.25 + 2);
+      if (i < 850) nodes.push([...q, p[3]]);
+    }
+    web(m, nodes, 0.27, 3, (a, b) => m.line(a, b, a[3], 0.32, 0, a[2] * 0.27 + a[1] * 0.17 + 2, b[2] * 0.27 + b[1] * 0.17 + 2, b[3]));
+    // Inside, for the dive: long fibres joining the two halves
+    for (let i = 0; i < 130; i++) {
+      const a = onSphere(), b = onSphere();
+      let prev = null;
+      for (let k = 0; k <= 14; k++) {
+        const t = k / 14, bow = Math.sin(t * Math.PI) * 0.35;
+        const p = [lerp(a[0], b[0], t) * 0.85, lerp(a[1], b[1], t) * 0.55 + bow * a[1], lerp(a[2], b[2], t) * 1.25];
+        if (prev) m.line(prev, p, 1 + a[0], 0.16, 0, (k - 1) / 14 * 1.5, t * 1.5);
+        if (k % 3 === 0) m.dot(p, 1 + a[0], 0.014, 0, t * 1.5);
+        prev = p;
+      }
+    }
+    return m;
   }
 
-  function layers() {
-    const k = Math.floor(rnd(5));
-    return [
-      (Math.floor(rnd(45)) / 44 - 0.5) * 3.4,
-      (k - 2) * 0.42,
-      (Math.floor(rnd(28)) / 27 - 0.5) * 2,
-      k / 4,
-    ];
-  }
-
-  const centres = Array.from({ length: 11 }, (_, i) => {
-    const a = i / 11 * Math.PI * 2 * 2.4, r = 0.55 + i / 11 * 1.25;
-    return [Math.cos(a) * r, Math.sin(i * 2.1) * 0.62, Math.sin(a) * r, (i * 0.37) % 1, rnd(0.16, 0.32)];
-  });
-  function clusters() {
-    if (Math.random() < 0.12) return [gauss() * 2.4, gauss() * 1.2, gauss() * 2, Math.random()];
-    const c = centres[Math.floor(rnd(centres.length))];
-    return [c[0] + gauss() * c[4], c[1] + gauss() * c[4], c[2] + gauss() * c[4], c[3]];
-  }
-
-  function system() {
-    if (Math.random() < 0.42) {
+  /* one neuron: cell body, branching dendrites, and an axon that reaches the network */
+  const NEURON = [0, 0, -16], NET_Z = -32;
+  function buildNeuron() {
+    const m = mesh(-12, NET_Z);
+    const tube = (p, dir, r, hue, n, path) => {
+      const side = unit(cross(dir, [0.31, 0.95, 0.1])), up = cross(side, dir);
+      for (let i = 0; i < n; i++) {
+        const a = rnd(Math.PI * 2);
+        m.dot(add(add(add(p, side, Math.cos(a) * r), up, Math.sin(a) * r), dir, rnd(0.09)), hue, rnd(0.008, 0.02), 0, path);
+      }
+    };
+    const limbs = Array.from({ length: 9 }, (_, i) => {
+      const y = 0.95 - i / 8 * 1.7, a = i * 2.4 + 0.6, r = Math.sqrt(Math.max(0.05, 1 - y * y));
+      return unit([Math.cos(a) * r, y, Math.sin(a) * r + 0.25]);
+    });
+    for (let i = 0; i < 6500 * MANY; i++) {              // cell body, stretched towards its branches
       const d = onSphere();
-      return [d[0] * 0.5, d[1] * 0.5, d[2] * 0.5, 0.95];
+      const pull = Math.max(...limbs.map(l => Math.pow(Math.max(0, dot(d, l)), 14)));
+      const r = 0.62 * (0.9 + 0.12 * noise(d[0] * 3 + 5, d[1] * 3 + 5, d[2] * 3 + 5)) + pull * 0.32;
+      m.dot(add(NEURON, d, r), 0.25 + pull * 0.8, rnd(0.01, 0.022));
     }
-    const g = [-0.9, 0, 0.9], p = [0, 0, 0], axis = Math.floor(rnd(3));
-    do {
-      p[0] = g[Math.floor(rnd(3))]; p[1] = g[Math.floor(rnd(3))]; p[2] = g[Math.floor(rnd(3))];
-    } while (!p[(axis + 1) % 3] && !p[(axis + 2) % 3]);  // keep lines out of the model
-    p[axis] = rnd(-0.9, 0.9);
-    return [p[0], p[1], p[2], 0.35];
+    for (let i = 0; i < 900 * MANY; i++) m.dot(add(NEURON, onSphere(), 0.24 * Math.cbrt(Math.random())), 2, rnd(0.012, 0.03));
+    m.dot(NEURON, 2, 1.5); m.dot(NEURON, 0.4, 2.6);      // glow
+
+    limbs.forEach(l => branch(add(NEURON, l, 0.8), l, 0.85, 0.085, 0, 0));
+
+    function branch(p, dir, len, r, depth, path) {
+      const steps = Math.ceil(len / 0.09);
+      let prev = p, d = dir;
+      for (let i = 0; i < steps; i++) {
+        d = unit(add(d, [gauss(), gauss(), gauss()], 0.16));
+        const next = add(prev, d, 0.09), hue = 0.5 + depth * 0.32;
+        path += 0.09;
+        tube(next, d, r * (1 - i / steps * 0.35), hue, Math.ceil((r > 0.03 ? 9 : 3) * MANY), 40 - path * 0.35);
+        m.line(prev, next, hue, 0.4, 0, 40 - (path - 0.09) * 0.35, 40 - path * 0.35);
+        if (depth && Math.random() < 0.3) m.dot(add(next, onSphere(), r + 0.035), 2, 0.026);   // spines
+        prev = next;
+      }
+      if (depth === 2) { m.dot(prev, 2, 0.07); return; }
+      for (let k = 0; k < (depth ? 2 : 3); k++) branch(prev, unit(add(d, onSphere(), 0.75)), len * rnd(0.6, 0.85), r * 0.6, depth + 1, path);
+    }
+
+    // Axon, wrapped in myelin with gaps between the segments
+    const along = t => [Math.sin(t * 5) * 0.5 * t, -0.35 * Math.sin(t * Math.PI) - 0.1 * t, lerp(NEURON[2] - 0.55, NET_Z + 1.6, t)];
+    let prev = along(0);
+    for (let i = 1; i <= 220; i++) {
+      const p = along(i / 220), d = unit(add(p, prev, -1)), s = (i / 220 * 11) % 1, wrap = i > 14 && s > 0.14;
+      tube(p, d, wrap ? 0.12 * Math.pow(Math.sin(clamp((s - 0.14) / 0.86) * Math.PI), 0.35) + 0.02 : 0.03, wrap ? 1 : 2, Math.ceil((wrap ? 16 : 6) * MANY), 40 + i * 0.02);
+      m.line(prev, p, 1, 0.7, 0, 40 + (i - 1) * 0.02, 40 + i * 0.02);
+      prev = p;
+    }
+    layerNodes(0).filter((_, i) => i % 2 === 0).forEach(n => {
+      const mid = add(mix3(prev, n, 0.5), [gauss() * 0.3, gauss() * 0.3, 0]);
+      m.line(prev, mid, 1, 0.35, 0, 44.4, 44.7); m.line(mid, n, 1, 0.35, 0, 44.7, 45);
+    });
+    return m;
   }
 
-  function rings() {
-    const k = Math.floor(rnd(4)), a = rnd(Math.PI * 2);
-    const r = 1.02 + k * 0.1 + gauss() * 0.02;
-    const tilt = (k - 1.5) * 0.3;
-    const x = Math.cos(a) * r * 1.65, y = Math.sin(a) * r;
-    return [x, y * Math.cos(tilt), y * Math.sin(tilt) + x * tilt * 0.4, k / 3];
+  /* a network: input, three hidden layers, output */
+  const LAYER_GAP = 4;
+  const layerZ = k => NET_Z - k * LAYER_GAP;
+  const nodeCache = {};
+  function layerNodes(k) {
+    if (nodeCache[k]) return nodeCache[k];
+    const rings = k === 0 || k === 4 ? [1, 6] : [1, 6, 12], out = [];
+    rings.forEach((n, r) => {
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2 + r * 0.3 + k * 0.4;
+        out.push([Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95, layerZ(k)]);
+      }
+    });
+    return (nodeCache[k] = out);
+  }
+  function buildNetwork() {
+    const m = mesh(NET_Z, layerZ(4)), HUES = [1, 0.15, 1.1, 2, 4];
+    for (let k = 0; k < 5; k++) {
+      const nodes = layerNodes(k), hue = HUES[k];
+      nodes.forEach(n => {
+        for (let i = 0; i < 130 * MANY; i++) m.dot(add(n, onSphere(), 0.15), hue, rnd(0.01, 0.02), k);
+        m.dot(n, 5, 0.12, k); m.dot(n, hue, 0.62, k);
+        if (k < 4) {
+          const next = layerNodes(k + 1).slice().sort(() => Math.random() - 0.5).slice(0, 7);
+          next.forEach(q => m.line(n, q, hue, rnd(0.12, 0.42), k + 0.5, k * 0.8, k * 0.8 + 0.8, HUES[k + 1]));
+        }
+      });
+      for (let i = 0; i < 500 * MANY; i++) {             // the plane each layer sits on
+        const a = rnd(Math.PI * 2);
+        m.dot([Math.cos(a) * 2.45, Math.sin(a) * 2.45, layerZ(k) + gauss() * 0.01], hue, 0.012, k);
+      }
+    }
+    return m;
   }
 
-  // link: max length of a connecting line · shell: fade the far side · spin: rad/s
-  const SHAPES = [
-    { id: 'hero',       make: brain,    link: 0.17, shell: 1, spin: 0.22, tilt: 0.16, alpha: 1 },
-    { id: 'experience', make: tunnel,   link: 0,    shell: 0, spin: 0,    tilt: 0,    alpha: 0.7, flow: 1 },
-    { id: 'stack',      make: layers,   link: 0.24, shell: 0, sway: 0.35, tilt: 0.42, alpha: 0.35, scale: 1.05 },
-    { id: 'projects',   make: clusters, link: 0.2,  shell: 0, spin: 0.06, tilt: 0.3,  alpha: 0.5 },
-    { id: 'about',      make: system,   link: 0.2,  shell: 0, spin: 0.14, tilt: 0.38, alpha: 0.8 },
-    { id: 'contact',    make: rings,    link: 0,    shell: 0, sway: 0.3,  tilt: 0,    alpha: 0.8 },
-  ];
-  // The background of the hero, and what the brain assembles from
-  const FIELD = { id: 'field', make: neurons, link: 0.6, shell: 0, sway: 0.1, tilt: 0, alpha: 1 };
-  if (SHAPES.some(s => !document.getElementById(s.id))) return;
+  /* a transformer: the same tokens pass through eight blocks of attention */
+  const BLOCK_Z = -61, BLOCK_GAP = 2.7, BLOCKS = 8, TOKENS = 6;
+  const blockZ = k => BLOCK_Z - k * BLOCK_GAP;
+  const tokenX = i => (i - (TOKENS - 1) / 2) * 0.82;
+  const TOKEN_Y = -0.95, OUT_Y = 1.15;
+  function buildTransformer() {
+    const m = mesh(BLOCK_Z, blockZ(BLOCKS - 1));
+    const box = (c, s, hue, bright, g) => {
+      const v = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => [c[0] + x * s, c[1] + y * s, c[2] + z * s])));
+      v.forEach((a, i) => [1, 2, 4].forEach(b => { if (!(i & b)) m.line(a, v[i | b], hue, bright, g); }));
+    };
+    for (let k = 0; k < BLOCKS; k++) {
+      const z = blockZ(k);
+      for (let i = 0; i < TOKENS; i++) {
+        const t = [tokenX(i), TOKEN_Y, z], o = [tokenX(i), OUT_Y, z];
+        box(t, 0.15, 1, 0.9, k);
+        for (let n = 0; n < 70 * MANY; n++) m.dot(add(t, [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], 0.13), 1, rnd(0.01, 0.022), k);
+        for (let n = 0; n < 40 * MANY; n++) m.dot(add(o, onSphere(), 0.09), 0, rnd(0.01, 0.02), k);
+        m.dot(t, 1, 0.55, k); m.dot(o, 0, 0.4, k);
+        if (k < BLOCKS - 1) {                            // residual stream
+          m.line(t, [t[0], t[1], blockZ(k + 1)], 1, 0.35, k + 0.5, k * 0.6, k * 0.6 + 0.6);
+          m.line(o, [o[0], o[1], blockZ(k + 1)], 0, 0.22, k + 0.5, k * 0.6, k * 0.6 + 0.6);
+        }
+      }
+      for (let a = 0; a < TOKENS; a++) for (let b = 0; b < TOKENS; b++) {     // attention, three heads
+        const w = Math.pow(hash(a + 1.3, b * 2.1 + 3, k + 0.7), 2.2);
+        if (a === b || w < 0.06) continue;
+        const head = (a * 3 + b + k) % 3, hue = [0, 2, 4][head];
+        let prev = null;
+        for (let s = 0; s <= 18; s++) {
+          const t = s / 18, high = 0.35 + Math.abs(a - b) * 0.27;
+          const p = [lerp(tokenX(a), tokenX(b), t), TOKEN_Y + 0.17 + Math.sin(t * Math.PI) * high, z + (head - 1) * 0.14 * Math.sin(t * Math.PI)];
+          if (prev) m.line(prev, p, hue, 0.12 + w * 0.95, k, (s - 1) / 18 * 0.8, t * 0.8);
+          if (w > 0.35 && s % 2) m.dot(p, hue, 0.01 + w * 0.022, k, t * 0.8);
+          prev = p;
+        }
+        if (w > 0.3) m.line([tokenX(b), TOKEN_Y + 0.17, z], [tokenX(a), OUT_Y, z], 0.4, w * 0.35, k, 0, 0.9);
+      }
+      const X = 2.55, lo = -1.4, hi = 1.5, frame = [[-X, lo], [X, lo], [X, hi], [-X, hi]];
+      frame.forEach((c, i) => {
+        const d = frame[(i + 1) % 4];
+        m.line([...c, z], [...d, z], 0.3, 0.4, k);
+        for (let n = 0; n < 90 * MANY; n++) { const t = Math.random(); m.dot([lerp(c[0], d[0], t), lerp(c[1], d[1], t), z], 0.3, 0.012, k); }
+      });
+    }
+    return m;
+  }
+
+  /* an embedding space: skills that belong together sit together */
+  const SPACE = [0, 0, -100];
+  const CENTRES = [[-2.6, 1, 1.4], [0.2, 1.7, -1.6], [2.7, 0.5, 0.8], [1.3, -1.6, -1.8], [-1.9, -1.3, -0.4]].map(c => add(SPACE, c));
+  const HUE_OF = [3, 0, 1, 2, 4];                        // the colours used in the skills list
+  const skillEls = Array.from(document.querySelectorAll('#stack .group')).map(g =>
+    Array.from(g.querySelectorAll('li')).map(li => li.textContent.trim()));
+  const skillAt = (g, i, n) => {
+    const a = i / n * Math.PI * 2 + g, y = ((i * 0.618) % 1 - 0.5) * 1.5;
+    return add(CENTRES[g], [Math.cos(a) * 1.15, Math.sin(a) * 0.95, y * 0.5]);
+  };
+  function buildSpace() {
+    const m = mesh(SPACE[2] + 4, SPACE[2] - 4);
+    CENTRES.forEach((c, g) => {
+      const hue = HUE_OF[g];
+      for (let i = 0; i < 1500 * MANY; i++) m.dot(add(c, [gauss(), gauss() * 0.8, gauss()], 1.05), hue, rnd(0.008, 0.024), g);
+      m.dot(c, hue, 2.2, g); m.dot(c, 5, 0.16, g);
+      const pts = skillEls[g] ? skillEls[g].map((_, i, all) => skillAt(g, i, all.length)) : [];
+      pts.forEach((p, i) => {
+        m.dot(p, 5, 0.09, g); m.dot(p, hue, 0.42, g);
+        for (let n = 0; n < 60 * MANY; n++) m.dot(add(p, onSphere(), 0.07), hue, 0.012, g);
+        m.line(c, p, hue, 0.55, g, 0, 0.8);
+        m.line(p, pts[(i + 1) % pts.length], hue, 0.18, g);
+      });
+      m.line(c, CENTRES[(g + 1) % 5], hue, 0.16, g, 0, 2.5, HUE_OF[(g + 1) % 5]);
+    });
+    for (let i = 0; i < 1400 * MANY; i++) m.dot(add(SPACE, [gauss() * 6, gauss() * 4, gauss() * 5]), rnd(0, 2), rnd(0.008, 0.02), -9);
+    return m;
+  }
+
+  /* a synapse: signals crossing the gap between two cells */
+  const GAP = [0, 0, -122], CROSSING = 90;
+  function buildSynapse() {
+    const m = mesh(GAP[2] + 2, GAP[2] - 2);
+    const bend = x => 0.22 * Math.sin(x * 0.55);
+    [-1, 1].forEach(side => {
+      const hue = side < 0 ? 1 : 0, put = (x, r, a, size, g) => m.dot(add(GAP, [side * x, Math.sin(a) * r + bend(side * x) * clamp(x - 1.5), Math.cos(a) * r]), g || hue + rnd(0.35), size, 0, side < 0 ? 20 - x * 0.35 : 20 + x * 0.35);
+      for (let i = 0; i < 9000 * MANY; i++) {            // a bulb narrowing into its fibre
+        const x = 0.24 + Math.pow(Math.random(), 1.7) * 7, a = rnd(Math.PI * 2);
+        const bulb = 1.02 * Math.sqrt(clamp((x - 0.22) / 0.16)) * (1 - ease(clamp((x - 0.7) / 1.5)));
+        put(x, bulb + 0.17 * clamp((x - 0.24) / 0.4) + 0.02 * gauss(), a, rnd(0.009, 0.022));
+      }
+      for (let i = 0; i < 2400 * MANY; i++) put(0.26 + 0.05 * Math.random(), Math.sqrt(Math.random()) * 1.08, rnd(Math.PI * 2), rnd(0.009, 0.02), 2);
+      for (let i = 0; i < 46; i++) {                     // vesicles waiting on one side, receptors on the other
+        const c = [side * rnd(0.5, 1.15), rnd(-0.6, 0.6), rnd(-0.6, 0.6)];
+        if (side < 0) for (let n = 0; n < 40 * MANY; n++) m.dot(add(add(GAP, c), onSphere(), 0.075), 2, 0.012);
+      }
+      m.dot(add(GAP, [side * 0.9, 0, 0]), hue, 2.6);
+    });
+    for (let i = 0; i < 700 * MANY; i++) {
+      const a = rnd(Math.PI * 2), r = Math.sqrt(Math.random()) * 0.95;
+      m.dot(add(GAP, [0, Math.sin(a) * r, Math.cos(a) * r]), rnd(1.7, 2.2), rnd(0.018, 0.045), CROSSING);
+    }
+    return m;
+  }
+
+  /* loose neurons that travel with the camera, and long fibres joining every stop */
+  const WRAP = 36;
+  function buildField() {
+    const m = mesh(0, 0), nodes = [];
+    for (let i = 0; i < 1500 * MANY; i++) {
+      const a = rnd(Math.PI * 2), r = 2 + Math.pow(Math.random(), 0.7) * 11, z = rnd(WRAP);
+      const p = [Math.cos(a) * r, Math.sin(a) * r * 0.75, z, rnd(0, 2)];
+      m.dot(p, p[3], rnd(0.02, 0.055), z);
+      if (i < 900) nodes.push(p);
+    }
+    web(m, nodes, 2.3, 2, (a, b) => m.line(a, b, a[3], 0.3, a[2], 0, 0.9, b[3]));
+    return m;
+  }
+  function buildFibres() {
+    const m = mesh(999, -999);
+    for (let f = 0; f < 12; f++) {
+      const a0 = f / 12 * Math.PI * 2, r0 = rnd(3.6, 5.6), hue = rnd(0, 2), off = rnd(9);
+      let prev = null;
+      for (let i = 0; i <= 420; i++) {
+        const z = 5 - i * 0.33, a = a0 + Math.sin(z * 0.045 + f) * 0.7, r = r0 + Math.sin(z * 0.12 + f * 2) * 0.7;
+        const p = [Math.cos(a) * r, Math.sin(a) * r * 0.8, z];
+        if (prev) m.line(prev, p, hue, 0.5, 0, off + (i - 1) * 0.05, off + i * 0.05);
+        if (i % 2) m.dot(p, hue, 0.022, 0, off + i * 0.05);
+        prev = p;
+      }
+    }
+    return m;
+  }
 
   /* ---------- shaders ---------- */
   const VERT = `
-    attribute vec4 aA, aB;
-    attribute float aSeed;
-    uniform mat3 uRotA, uRotB;
-    uniform vec3 uPosA, uPosB;      // x, y, scale
-    uniform vec2 uShell, uFlow, uAlpha;
-    uniform float uMorph, uTime, uAspect, uSize, uFlowZ;
-    varying float vTone, vAlpha, vFire;
-
-    vec3 place(vec4 p, mat3 rot, vec3 pos, float flow, float shell, out float fade) {
-      vec3 q = p.xyz;
-      q.z = mix(q.z, mod(q.z + uFlowZ, ${TUNNEL_LEN.toFixed(1)}) - 8.5, flow);
-      vec3 r = rot * q;
-      fade = mix(1.0, mix(0.07, 1.0, smoothstep(-0.25, 0.55, r.z / max(length(r), 0.001))), shell);
-      fade *= mix(1.0, smoothstep(-8.5, -3.0, q.z), flow);
-      return r * pos.z + vec3(pos.xy, 0.0);
-    }
+    attribute vec3 aPos;
+    attribute vec3 aLook;      // hue, size, seed
+    attribute vec2 aTag;       // group, path
+    uniform mat3 uSpin, uView;
+    uniform vec3 uAt, uEye, uPal[6];
+    uniform vec2 uShift;
+    uniform float uAspect, uFocal, uTime, uForm, uShell, uPoint, uPx, uActive, uFocus, uWrap, uAlpha;
+    varying vec3 vCol;
+    varying float vA, vPath, vSeed;
 
     void main() {
-      float fa, fb;
-      vec3 a = place(aA, uRotA, uPosA, uFlow.x, uShell.x, fa);
-      vec3 b = place(aB, uRotB, uPosB, uFlow.y, uShell.y, fb);
-      float t = clamp(uMorph * 1.5 - aSeed * 0.5, 0.0, 1.0);
+      vec3 p = aPos;
+      float seed = aLook.z;
+      if (uWrap > 0.0) {                       // the field repeats around the camera
+        float z = mod(aTag.x - uEye.z, uWrap) - uWrap + 2.0;
+        p.z = uEye.z + z + (aPos.z - aTag.x);
+      }
+      if (aTag.x > 80.0 && uWrap == 0.0) p.x += mix(-0.24, 0.24, fract(seed * 7.0 + uTime * (0.12 + seed * 0.16)));
+      p += 0.018 * sin(uTime * 0.7 + p.yzx * 1.7);
+      vec3 r = uSpin * p;
+      float back = mix(1.0, mix(0.1, 1.0, smoothstep(-0.25, 0.55, r.z / max(length(r), 0.001))), uShell);
+      r += uAt;
+
+      // Assemble out of loose dust
+      float t = clamp(uForm * 1.6 - seed * 0.6, 0.0, 1.0);
       t = t * t * (3.0 - 2.0 * t);
-      vec3 p = mix(a, b, t);
-      float burst = sin(t * 3.14159);
-      p += burst * 0.22 * vec3(sin(aSeed * 91.0 + p.y * 3.0), cos(aSeed * 57.0 + p.x * 3.0), sin(aSeed * 33.0));
+      vec3 dust = vec3(sin(seed * 911.0), cos(seed * 577.0), sin(seed * 337.0 + 1.0)) * vec3(4.5, 2.8, 3.0) * (0.35 + fract(seed * 53.0));
+      r += dust * (1.0 - t);
 
-      float w = ${CAM.toFixed(1)} - p.z;
-      gl_Position = vec4(p.x * ${CAM.toFixed(1)} / uAspect, p.y * ${CAM.toFixed(1)}, 0.0, w);
-      gl_PointSize = clamp(uSize * (0.65 + aSeed * 0.9) * ${CAM.toFixed(1)} / max(w, 0.2), 1.0, uSize * 5.0);
+      vec3 v = uView * (r - uEye);             // looks along -z
+      float w = -v.z;
+      gl_Position = vec4(v.x * uFocal / uAspect + uShift.x * w, v.y * uFocal + uShift.y * w, 0.0, w);
 
-      // signal wave travelling through the network
-      float d = aA.z * 0.8 + aA.y * 0.5 + aSeed * 0.12;
-      vFire = exp(-pow((fract(uTime * 0.16) * 4.0 - 2.0 - d) * 6.0, 2.0)) * (1.0 - t) * uShell.x + exp(-pow((fract(uTime * 0.16) * 4.0 - 2.0 - (aB.z * 0.8 + aB.y * 0.5 + aSeed * 0.12)) * 6.0, 2.0)) * t * uShell.y;
-      vTone = mix(aA.w, aB.w, t);
-      vAlpha = mix(fa * uAlpha.x, fb * uAlpha.y, t);
+      float a = smoothstep(0.12, 1.3, w) * exp(-pow(max(w, 0.0) / 21.0, 2.0)) * back * mix(0.35, 1.0, t);
+      float lit = exp(-pow((aTag.x - uActive) * 1.5, 2.0));
+      a *= mix(1.0, mix(0.2, 1.25, lit), uFocus);
+
+      if (uPoint > 0.5) {
+        float px = aLook.y * uPx * uFocal / max(w, 0.05);
+        gl_PointSize = clamp(px, 1.0, 420.0);
+        a *= min(px, 1.0) * mix(1.0, 0.13, smoothstep(0.2, 0.5, aLook.y));   // big ones are soft glows
+      } else a *= aLook.y;
+
+      int i = int(floor(aLook.x));
+      vec3 c1 = uPal[0], c2 = uPal[0];
+      for (int k = 0; k < 6; k++) { if (k == i) c1 = uPal[k]; if (k == i + 1) c2 = uPal[k]; }
+      vCol = mix(c1, c2, fract(aLook.x));
+      vA = a * uAlpha;
+      vPath = aTag.y;
+      vSeed = uWrap > 0.0 || uPoint < 0.5 ? floor(seed * 5.0) / 5.0 : 0.0;
     }`;
 
   const FRAG = `
     precision highp float;
-    uniform vec3 uC1, uC2, uC3;
-    uniform float uPoint, uOpacity, uFocus;   // uFocus: 1 = model only, -1 = system only
-    uniform vec2 uBand;       // bottom and top of this section, in pixels
-    uniform vec4 uQuiet[2];   // text to keep clear: centre x, y, half width, half height
-    uniform float uDpr;
-    varying float vTone, vAlpha, vFire;
-
-    float clear(vec4 q) {
-      if (q.z <= 0.0) return 1.0;
-      float d = length(max(abs(gl_FragCoord.xy - q.xy) - q.zw, 0.0));
-      return mix(0.04, 1.0, smoothstep(6.0 * uDpr, 70.0 * uDpr, d));
-    }
-
+    uniform float uPoint, uTime, uDpr;
+    uniform vec4 uQuiet;         // text to keep readable: centre, half size (px)
+    uniform float uHush;
+    varying vec3 vCol;
+    varying float vA, vPath, vSeed;
     void main() {
-      float a = vAlpha * uOpacity * clear(uQuiet[0]) * clear(uQuiet[1]);
-      a *= smoothstep(0.0, 70.0 * uDpr, min(gl_FragCoord.y - uBand.x, uBand.y - gl_FragCoord.y));
-      if (uPoint > 0.5) a *= smoothstep(0.5, 0.12, length(gl_PointCoord - 0.5));
-      float model = step(0.7, vTone);
-      a *= 1.0 - 0.88 * (max(uFocus, 0.0) * (1.0 - model) + max(-uFocus, 0.0) * model);
-      vec3 c = vTone < 0.5 ? mix(uC1, uC2, vTone * 2.0) : mix(uC2, uC3, vTone * 2.0 - 1.0);
-      c = mix(c, uC2, vFire * 0.8);
-      gl_FragColor = vec4(c, min(a * (1.0 + vFire * 1.5), 1.0));
+      float a = vA;
+      if (uPoint > 0.5) a *= smoothstep(0.5, 0.08, length(gl_PointCoord - 0.5));
+      float d = length(max(abs(gl_FragCoord.xy - uQuiet.xy) - uQuiet.zw, 0.0));
+      a *= mix(1.0, mix(0.07, 1.0, smoothstep(0.0, 110.0 * uDpr, d)), uHush);
+      float fire = 0.0;                        // signals running along the fibres
+      if (vPath > -0.5) {
+        float s = fract(vPath - uTime * 0.32 + vSeed);
+        fire = smoothstep(0.80, 0.97, s) * smoothstep(1.0, 0.985, s);
+      }
+      vec3 c = mix(vCol, vec3(1.0), fire * 0.65);
+      gl_FragColor = vec4(c, min(a * (1.0 + fire * 2.6), 1.0));
     }`;
 
-  function compile(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    return s;
-  }
-  const prog = gl.createProgram();
-  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    console.warn('3D scene disabled:', gl.getProgramInfoLog(prog));
-    return;
-  }
-  gl.useProgram(prog);
-  const U = {};
-  for (let i = 0; i < gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i++) {
-    const n = gl.getActiveUniform(prog, i).name;
-    U[n] = gl.getUniformLocation(prog, n);
-  }
-  const loc = { a: gl.getAttribLocation(prog, 'aA'), b: gl.getAttribLocation(prog, 'aB'), seed: gl.getAttribLocation(prog, 'aSeed') };
-  Object.values(loc).forEach(l => gl.enableVertexAttribArray(l));
-
-  /* ---------- sky: animated sunrise behind the light theme ---------- */
-  const sky = gl.createProgram();
-  gl.attachShader(sky, compile(gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }'));
-  gl.attachShader(sky, compile(gl.FRAGMENT_SHADER, `
+  const FLAT = 'attribute vec2 p; varying vec2 uv; void main() { uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }';
+  const SKY = `
     precision highp float;
-    uniform vec3 top, bottom;
-    uniform vec2 band, size;
-    uniform float time, amount;
-    float blob(vec2 at, vec2 uv, float r) { float d = length(uv - at) / r; return exp(-d * d); }
+    varying vec2 uv;
+    uniform vec3 night, glowA, glowB;
+    uniform float time, wide, depth;
+    float blob(vec2 at, float r) { float d = length((uv - at) * vec2(wide, 1.0)) / r; return exp(-d * d); }
     void main() {
-      float v = clamp((gl_FragCoord.y - band.x) / (band.y - band.x), 0.0, 1.0);
-      vec2 uv = gl_FragCoord.xy / size.y;
-      float wide = size.x / size.y;
-      vec3 c = mix(bottom, top, v);
-      float edge = smoothstep(0.0, 0.25, v) * smoothstep(1.0, 0.75, v);   // sections still meet in one colour
-      float a = blob(vec2(wide * (0.78 + 0.08 * sin(time * 0.21)), 0.62 + 0.10 * cos(time * 0.17)), uv, 0.55);
-      float b = blob(vec2(wide * (0.15 + 0.07 * cos(time * 0.19)), 0.30 + 0.12 * sin(time * 0.23)), uv, 0.50);
-      c = mix(c, vec3(1.0, 0.90, 0.84), a * 0.6 * edge);
-      c = mix(c, mix(top, vec3(1.0), 0.45), b * 0.7 * edge);
-      c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0;   // hides banding
-      gl_FragColor = vec4(c, amount);
-    }`));
-  gl.bindAttribLocation(sky, 0, 'p');
-  gl.linkProgram(sky);
-  const S = {};
-  ['top', 'bottom', 'band', 'size', 'time', 'amount'].forEach(n => { S[n] = gl.getUniformLocation(sky, n); });
+      float a = blob(vec2(0.74 + 0.10 * sin(time * 0.11 + depth * 5.0), 0.60 + 0.12 * cos(time * 0.09 + depth * 7.0)), 0.62);
+      float b = blob(vec2(0.18 + 0.10 * cos(time * 0.10 + depth * 6.0), 0.30 + 0.12 * sin(time * 0.12 + depth * 4.0)), 0.55);
+      float room = mix(0.45, 1.0, smoothstep(0.5, 1.4, wide));      // the glows overlap on a narrow screen
+      vec3 c = night + (glowA * a + glowB * b) * room;
+      c *= 1.0 - 0.45 * pow(length(uv - 0.5) * 1.25, 2.0);
+      c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 140.0;
+      gl_FragColor = vec4(c, 1.0);
+    }`;
+  const BLUR = `
+    precision mediump float;
+    varying vec2 uv;
+    uniform sampler2D tex;
+    uniform vec2 dir;
+    uniform float gain;
+    void main() {
+      vec3 c = texture2D(tex, uv).rgb * 0.227;
+      c += (texture2D(tex, uv + dir * 1.385).rgb + texture2D(tex, uv - dir * 1.385).rgb) * 0.316;
+      c += (texture2D(tex, uv + dir * 3.231).rgb + texture2D(tex, uv - dir * 3.231).rgb) * 0.0703;
+      gl_FragColor = vec4(c * gain, 1.0);
+    }`;
 
-  /* ---------- geometry ---------- */
-  function buffer(data, target = gl.ARRAY_BUFFER) {
-    const b = gl.createBuffer();
-    gl.bindBuffer(target, b);
-    gl.bufferData(target, data, gl.STATIC_DRAW);
-    return b;
-  }
-
-  function links(pts, max) {           // join each point to its 3 nearest neighbours
-    const out = [];
-    for (let i = 0; max && i < LINKED; i++) {
-      const near = [];
-      for (let j = i + 1; j < LINKED; j++) {
-        const d = Math.hypot(pts[i * 4] - pts[j * 4], pts[i * 4 + 1] - pts[j * 4 + 1], pts[i * 4 + 2] - pts[j * 4 + 2]);
-        if (d > 0.001 && d < max) near.push([d, j]);
-      }
-      near.sort((p, q) => p[0] - q[0]).slice(0, 3).forEach(n => out.push(i, n[1]));
+  function program(vs, fs, attribs) {
+    const p = gl.createProgram();
+    [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([type, src]) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+    });
+    attribs.forEach((n, i) => gl.bindAttribLocation(p, i, n));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'shader');
+    const u = { p };
+    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+      const n = gl.getActiveUniform(p, i).name;
+      u[n.replace('[0]', '')] = gl.getUniformLocation(p, n);
     }
-    return new Uint16Array(out);
+    return u;
+  }
+  let U, S, B;
+  try {
+    U = program(VERT, FRAG, ['aPos', 'aLook', 'aTag']);
+    S = program(FLAT, SKY, ['p']);
+    B = program(FLAT, BLUR, ['p']);
+  } catch (err) { console.warn('3D scene disabled:', err.message); return; }
+
+  /* ---------- upload ---------- */
+  function upload(m, extra) {
+    for (let i = m.pts.length - 1; i > 0; i--) {         // shuffled, so drawing fewer thins them evenly
+      const j = Math.floor(Math.random() * (i + 1)), t = m.pts[i]; m.pts[i] = m.pts[j]; m.pts[j] = t;
+    }
+    const buffer = rows => {
+      const data = new Float32Array(rows.length * STRIDE);
+      rows.forEach((r, i) => data.set(r, i * STRIDE));
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      return b;
+    };
+    return Object.assign({ z0: m.z0, z1: m.z1, points: buffer(m.pts), lines: buffer(m.lin), np: m.pts.length, nl: m.lin.length }, extra);
+  }
+  const FIELD = upload(buildField(), { field: true });
+  const FIBRES = upload(buildFibres());
+  const STOPS = {
+    hero: upload(buildBrain()), about: upload(buildNeuron()), experience: upload(buildNetwork()),
+    projects: upload(buildTransformer()), stack: upload(buildSpace()), contact: upload(buildSynapse()),
+  };
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+  const targets = [0, 1].map(() => ({ tex: gl.createTexture(), fb: gl.createFramebuffer() }));
+  function sizeTargets(w, h) {
+    targets.forEach(t => {
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]
+        .forEach(([k, v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
+      t.w = w; t.h = h;
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  [FIELD, ...SHAPES].forEach(s => {
-    const pts = new Float32Array(COUNT * 4);
-    for (let i = 0; i < COUNT; i++) pts.set(s.make(), i * 4);
-    const idx = links(pts, s.link);
-    s.points = buffer(pts);
-    s.lines  = buffer(idx, gl.ELEMENT_ARRAY_BUFFER);
-    s.lineCount = idx.length;
-    s.section = document.getElementById(s.id);
-  });
-  const seeds = buffer(Float32Array.from({ length: COUNT }, () => Math.random()));
-
-  const quad = buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
-
-  function drawSky(k, low, high) {
-    if (colour.light < 0.004) return;
-    gl.useProgram(sky);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.uniform3fv(S.top, colour.sky[k]);
-    gl.uniform3fv(S.bottom, colour.sky[k + 1]);
-    gl.uniform2f(S.band, low, high);
-    gl.uniform2f(S.size, canvas.width, canvas.height);
-    gl.uniform1f(S.time, time);
-    gl.uniform1f(S.amount, colour.light);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.useProgram(prog);
-    gl.blendFunc(gl.SRC_ALPHA, dark ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+  /* ---------- the camera at every stop ----------
+     p runs 0..1 while the reader is at the stop. shift moves the subject
+     aside for the text: [x, y] on wide screens; phones lift it instead.   */
+  const CAMERA = {
+    hero(p) {
+      const k = ease(clamp((p - 0.12) / 0.88));
+      return { eye: [0, lerp(0.15, 0.05, k), lerp(5.4, 0.35, k)], at: [0, 0, lerp(0, -3, k)], shift: [0.4 * (1 - k), 0], lift: 0.5 * (1 - k) };
+    },
+    about(p) {
+      const a = lerp(0.42, -0.35, p);
+      return { eye: [Math.sin(a) * 5.3, lerp(1.1, -0.1, p), NEURON[2] + Math.cos(a) * 5.3], at: NEURON, shift: [-0.42, 0], lift: 0.56 };
+    },
+    experience(p) {
+      const k = step(p, 3), z = layerZ(1 + k);
+      return { eye: [lerp(-3.1, -2.5, k / 2), 1.5, z + 4.9], at: [0.1, 0, z - 0.4], shift: [0.4, 0], lift: 0.56 };
+    },
+    projects(p) {
+      if (p < 0.2) {                                    // the whole stack first
+        const k = ease(clamp((p - 0.1) / 0.1));
+        return { eye: mix3([4.6, 3, BLOCK_Z + 6.4], [2.5, 1.5, blockZ(0) + 4.7], k), at: mix3([0, -0.3, BLOCK_Z - 6], [0, 0.05, blockZ(0) - 0.6], k), shift: [-0.42, 0], lift: 0.56 };
+      }
+      const z = blockZ(step((p - 0.2) / 0.8, BLOCKS));
+      return { eye: [2.5, 1.5, z + 4.7], at: [0, 0.05, z - 0.6], shift: [-0.42, 0], lift: 0.56 };
+    },
+    stack(p) {
+      const k = step(p, 5), i = Math.min(3, Math.floor(k)), c = mix3(CENTRES[i], CENTRES[i + 1], k - i);
+      return { eye: add(c, [0.7, 0.35, 4]), at: c, shift: [0.42, 0], lift: 0.56 };
+    },
+    contact() { return { eye: [Math.sin(time * 0.15) * 0.5, 0.35, GAP[2] + 7.4], at: GAP, shift: [0, 0.4], lift: 0.56 }; },
+  };
+  // Rest on each of n parts, moving quickly between them
+  function step(p, n) {
+    const x = clamp(p) * n - 0.5, i = Math.floor(x);
+    return clamp(i + ease(clamp((x - i - 0.28) / 0.44)), 0, n - 1);
   }
 
-  /* ---------- hero labels, orbiting with the brain ---------- */
-  const diagram = document.querySelector('.hero__diagram');
-  const box     = document.getElementById('mcpCanvas');
-  const stage   = document.getElementById('aboutStage');
-  const labels  = Array.from(document.querySelectorAll('.mcp__node')).map((el, i, all) => {
-    // One height each, so labels never collide as they pass one another
-    const y = 0.95 - i / (all.length - 1) * 1.9;
-    const a = i * 2.4 + 0.5, r = 1.28 - Math.abs(y) * 0.35;
-    return { el, p: [Math.cos(a) * r, y, Math.sin(a) * r] };
+  /* ---------- labels pinned to things in the world ---------- */
+  const layerEl = document.getElementById('labels');
+  const labels = [];
+  function label(text, stop, hue, group, at, big) {
+    const el = document.createElement('span');
+    el.className = 'label' + (big ? ' label--chip' : '');
+    el.style.setProperty('--c', `var(--dot-${hue + 1})`);
+    el.textContent = text;
+    layerEl.append(el);
+    labels.push({ el, stop, group, at, shown: -1 });
+  }
+  ['Deep Learning', 'Generative AI', 'Computer Vision', 'NLP', 'Machine Learning'].forEach((t, i) => {
+    const y = 1.3 - i * 0.6, a = i * 2.4 + 0.5, r = 1.95 - Math.abs(y) * 0.35;
+    const p = [Math.cos(a) * r, y, Math.sin(a) * r];
+    label(t, 'hero', [1, 2, 3, 0, 4][i], 0, () => spin(p), true);
   });
-  const spokeData = new Float32Array(labels.flatMap(({ p }) =>
-    [p[0] * 0.45, p[1] * 0.45, p[2] * 0.45, 0, p[0], p[1], p[2], 0.5]));
-  const spokes = buffer(spokeData);
+  if (!small.matches) {
+    ['Current', 'equivalent', 'of', 'IPC', '420', '?'].forEach((t, i) =>
+      label(t, 'projects', 1, i, () => [tokenX(i), TOKEN_Y - 0.36, blockZ(clamp(state.active, 0, BLOCKS - 1))]));
+    skillEls.forEach((list, g) => list.forEach((t, i) => {
+      const p = skillAt(g, i, list.length);
+      label(t, 'stack', HUE_OF[g], g, () => add(p, [0, -0.17, 0]));
+    }));
+  }
 
-  /* ---------- layout + theme ---------- */
-  const HERO = SHAPES[0];
-  let W, H, dpr, maxDpr = 2, heroBox, aboutBox, contactBox;
+  /* ---------- state ---------- */
+  let W, H, dpr, maxDpr = 2, time = 0, last = 0, frameId = 0, alive = true, slow = 0, thin = 1, bloom = true;
+  let smooth = window.scrollY, speed = 0, formed = 0;
+  let intro = root.classList.contains('intro') ? 1 : 0;   // 1: brain in the middle, 0: in its place
+  const state = { active: 0, spin: [1, 0, 0, 0, 1, 0, 0, 0, 1], stop: 'hero' };
+  const spin = p => { const m = state.spin; return [m[0] * p[0] + m[3] * p[1] + m[6] * p[2], m[1] * p[0] + m[4] * p[1] + m[7] * p[2], m[2] * p[0] + m[5] * p[1] + m[8] * p[2]]; };
+
   function layout() {
     W = canvas.clientWidth; H = canvas.clientHeight;
     dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-    const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
-    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-    gl.viewport(0, 0, canvas.width, canvas.height);
-
-    const y = window.scrollY, maxScroll = Math.max(1, root.scrollHeight - H);
-    const place = el => {
-      const r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + y + r.height / 2, w: r.width, h: r.height };
-    };
-    heroBox  = place(box);
-    aboutBox = place(stage);
-    contactBox = place(document.getElementById('contact'));
-    SHAPES.forEach(s => {
-      const top = s.section.getBoundingClientRect().top + y;
-      s.top = top;
-      s.bottom = top + s.section.offsetHeight;
-      s.end = Math.max(1, Math.min(top - H * 0.35, maxScroll));   // fully assembled here
-      s.start = Math.min(top - H * 0.95, s.end - 1);
-      s.quiet = Array.from(s.section.querySelectorAll('.hero__content, .section__header, .flow .project__sub, .contact__links'))
-        .slice(0, 2).map(el => {
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          const q = range.getBoundingClientRect();
-          return [q.left + q.width / 2, q.top + y + q.height / 2, q.width / 2, q.height / 2];
-        });
-    });
+    const w = Math.round(W * dpr), h = Math.round(H * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+      sizeTargets(Math.max(2, w >> 2), Math.max(2, h >> 2));
+    }
   }
 
-  const BACKGROUNDS = ['--bg', '--bg', '--bg-2', '--bg-3', '--bg', '--bg-2'];   // one per section
-  const colour = { bg: null, sky: null, light: null };
-  let dark;
-  function theme() {
-    const css = getComputedStyle(root);
-    const read = v => {
-      const n = parseInt(css.getPropertyValue(v).trim().slice(1), 16);
-      return [n >> 16 & 255, n >> 8 & 255, n & 255].map(c => c / 255);
-    };
-    dark = root.getAttribute('data-theme') !== 'light';
-    colour.target = BACKGROUNDS.map(read);
-    if (!dark) colour.sky = [0, 1, 2, 3, 4, 5, 6].map(n => read(`--sky-${n}`));
-    if (colour.light === null) colour.light = dark ? 0 : 1;
-    colour.bg = colour.bg || colour.target.map(c => c.slice());
-    gl.uniform3fv(U.uC1, read('--dot-1'));
-    gl.uniform3fv(U.uC2, read('--dot-2'));
-    gl.uniform3fv(U.uC3, read('--dot-3'));
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, dark ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
-  }
+  const read = v => {                                     // a colour from style.css
+    const n = parseInt(getComputedStyle(root).getPropertyValue(v).trim().slice(1), 16);
+    return [n >> 16 & 255, n >> 8 & 255, n & 255].map(c => c / 255);
+  };
+  const GLOW = [read('--glow-a'), read('--glow-b')], NIGHT = [0.012, 0.012, 0.032];
+  gl.useProgram(U.p);
+  gl.uniform3fv(U.uPal, [1, 2, 3, 4, 5, 6].flatMap(n => read(`--dot-${n}`)));
 
   /* ---------- input ---------- */
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
   const drag  = { on: false, x: 0, y: 0, yaw: 0, pitch: 0, vel: 0 };
+  const hero  = document.getElementById('hero');
   window.addEventListener('pointermove', e => {
     if (e.pointerType === 'mouse') { mouse.x = e.clientX / W * 2 - 1; mouse.y = e.clientY / H * 2 - 1; }
     if (!drag.on) return;
@@ -401,238 +620,201 @@
     drag.yaw += drag.vel;
     drag.pitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.006, -0.9, 0.9);
     drag.x = e.clientX; drag.y = e.clientY;
-    request();
   }, { passive: true });
-  diagram.addEventListener('pointerdown', e => {
+  hero.addEventListener('pointerdown', e => {
+    if (e.target.closest('.panel') || intro) return;
     drag.on = true; drag.x = e.clientX; drag.y = e.clientY; drag.vel = 0;
-    diagram.classList.add('dragging');
+    hero.classList.add('dragging');
   });
-  ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, () => {
-    drag.on = false; diagram.classList.remove('dragging');
-  }));
-
-  const focus = { target: 0, value: 0 };
-  document.addEventListener('scene:focus', e => {
-    focus.target = { model: 1, system: -1 }[e.detail] || 0;
-    request();
-  });
+  ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, () => { drag.on = false; hero.classList.remove('dragging'); }));
 
   /* ---------- frame ---------- */
-  function rotation(yaw, pitch) {      // column-major: pitch * yaw
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
-    return [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+  function bind(buf) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE * 4, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, STRIDE * 4, 12);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, STRIDE * 4, 24);
+  }
+  function flat(u) {
+    gl.useProgram(u.p);
+    gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   }
 
-  let intro = root.classList.contains('intro') ? 1 : 0;   // 1: brain in the middle, 0: in its place
-  const played = intro === 1;
+  const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  function drawWorld(cam, view, focal, scale) {          // scale: size of the target against the screen
+    gl.useProgram(U.p);
+    [0, 1, 2].forEach(i => gl.enableVertexAttribArray(i));
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.uniformMatrix3fv(U.uView, false, view);
+    gl.uniform3fv(U.uEye, cam.eye);
+    gl.uniform2fv(U.uShift, cam.shift);
+    gl.uniform1f(U.uAspect, W / H);
+    gl.uniform1f(U.uFocal, focal);
+    gl.uniform1f(U.uTime, time);
+    gl.uniform1f(U.uDpr, dpr * scale);
+    gl.uniform1f(U.uPx, H * dpr * scale / 2);
+    const q = trip.quiet();
+    gl.uniform4f(U.uQuiet, q.x * dpr * scale, (H - q.y) * dpr * scale, q.w * dpr * scale, q.h * dpr * scale);
+    gl.uniform1f(U.uHush, q.on * (1 - intro));   // the text is not there yet during the intro
 
-  function pose(s, scroll) {
-    const still = motion.matches;
-    let yaw = s.sway ? (still ? 0.3 : Math.sin(time * 0.25) * s.sway) : time * (s.spin || 0);
-    let pitch = s.tilt, x = 0, y = 0, scale = s.scale || 1;
-    const aspect = W / H;
+    const draw = (m, o) => {
+      gl.uniformMatrix3fv(U.uSpin, false, o.spin || IDENTITY);
+      gl.uniform3f(U.uAt, 0, 0, 0);
+      gl.uniform1f(U.uForm, o.form === undefined ? 1 : o.form);
+      gl.uniform1f(U.uShell, o.shell || 0);
+      gl.uniform1f(U.uActive, o.active || 0);
+      gl.uniform1f(U.uFocus, o.focus || 0);
+      gl.uniform1f(U.uWrap, o.wrap || 0);
+      gl.uniform1f(U.uPoint, 0);
+      gl.uniform1f(U.uAlpha, o.lines * 0.62);
+      bind(m.lines); gl.drawArrays(gl.LINES, 0, m.nl);
+      gl.uniform1f(U.uPoint, 1);
+      gl.uniform1f(U.uAlpha, o.points * 0.85);
+      bind(m.points); gl.drawArrays(gl.POINTS, 0, Math.floor(m.np * thin));
+    };
 
-    if (s === FIELD) {
-      y = scroll / H * 2;
-    } else if (s.id === 'hero') {
-      yaw += drag.yaw + 0.9; pitch += drag.pitch;
-      x = (heroBox.x / W * 2 - 1) * aspect;
-      y = 1 - (heroBox.y - scroll) / H * 2;
-      scale = Math.min(heroBox.w * 0.36, heroBox.h * 0.42) / (H / 2);
-      const k = intro * intro * (3 - 2 * intro);
-      x = lerp(x, 0, k);
-      y = lerp(y, 0.2, k);
-      scale = lerp(scale, Math.min(0.62, aspect * 0.78), k);
-    } else if (s.id === 'about') {
-      x = (aboutBox.x / W * 2 - 1) * aspect;
-      y = 1 - (aboutBox.y - scroll) / H * 2;
-      scale = Math.min(aboutBox.w, aboutBox.h) * 0.34 / (H / 2);
-    } else if (s.id === 'contact') {
-      y = 1 - (contactBox.y - scroll) / H * 2;
-      scale = contactBox.h * 0.4 / (H / 2);
-    }
-    if (!s.flow || !still) { yaw += mouse.sx * 0.12; pitch += mouse.sy * 0.08; }
-    return { rot: rotation(yaw, pitch), pos: [x, y, scale] };
-  }
-
-  // Labels appear once the brain has formed and reached its place
-  const labelsShown = () => clamp(HERO.progress * 3 - 2, 0, 1) * clamp(1 - intro * 5, 0, 1);
-
-  function placeLabels(p, scroll) {
-    box.style.opacity = labelsShown();
-    const m = p.rot, k = p.pos[2];
-    const left = heroBox.x - heroBox.w / 2, top = heroBox.y - heroBox.h / 2 - scroll;
-    labels.forEach(({ el, p: q }) => {
-      const x = (m[0] * q[0] + m[3] * q[1] + m[6] * q[2]) * k + p.pos[0];
-      const y = (m[1] * q[0] + m[4] * q[1] + m[7] * q[2]) * k + p.pos[1];
-      const z = (m[2] * q[0] + m[5] * q[1] + m[8] * q[2]);
-      const persp = CAM / (CAM - z * k);
-      const half = el.offsetWidth / 2;
-      const px = clamp((x * persp * H + W) / 2 - left, half, heroBox.w - half);
-      const py = (1 - y * persp) * H / 2 - top;
-      const near = clamp((z + 1.2) / 2.4, 0, 1);
-      el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%) scale(${(0.8 + near * 0.28).toFixed(3)})`;
-      el.style.opacity = (dark ? 0.4 + near * 0.6 : 0.7 + near * 0.3).toFixed(2);
-      el.style.zIndex = near > 0.5 ? 5 : 3;
+    draw(FIELD, { wrap: WRAP, points: 0.75, lines: 0.45 });
+    draw(FIBRES, { points: 0.6 * (1 - intro), lines: 0.5 * (1 - intro) });
+    Object.entries(STOPS).forEach(([id, m]) => {
+      if (m.z1 > cam.eye[2] + 1 || m.z0 < cam.eye[2] - 40) return;
+      const form = id === 'hero' ? formed : 1 - clamp((cam.eye[2] - m.z0 - 8) / 13);
+      const o = { form, points: 1, lines: clamp(form * 3 - 2) };
+      if (id === 'hero') { o.spin = state.spin; o.shell = clamp((cam.eye[2] - 2) / 2); }
+      if (id === state.stop && state.focus) { o.active = state.active + (id === 'experience' ? 1 : 0); o.focus = state.focus; }
+      draw(m, o);
     });
   }
 
-  function bind(bufA, bufB, seedBuf) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufA); gl.vertexAttribPointer(loc.a, 4, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufB); gl.vertexAttribPointer(loc.b, 4, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf); gl.vertexAttribPointer(loc.seed, 1, gl.FLOAT, false, 0, 0);
-  }
-
-  let time = 0, last = 0, frameId = 0, alive = true, slow = 0, drawn = COUNT;
-
-  function drawNeurons() {                 // stays behind the brain
-    const size = (dark ? 2.6 : 3.2) * dpr, show = clamp(time * 1.5, motion.matches ? 1 : 0, 1);
-    bind(FIELD.points, FIELD.points, seeds);
-    gl.uniform1f(U.uMorph, 0);
-    gl.uniform1f(U.uPoint, 1);
-    gl.uniform1f(U.uSize, size * 1.7);
-    gl.uniform1f(U.uOpacity, show * lerp(0.5, 0.8, intro));
-    gl.drawArrays(gl.POINTS, 0, LINKED);
-    gl.uniform1f(U.uPoint, 0);
-    gl.uniform1f(U.uOpacity, show * lerp(0.13, 0.24, intro));
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, FIELD.lines);
-    gl.drawElements(gl.LINES, FIELD.lineCount, gl.UNSIGNED_SHORT, 0);
-    gl.uniform1f(U.uSize, size);
-    gl.uniform1f(U.uMorph, HERO.progress);
-  }
-
-  function drawSection(s, k, scroll) {
-    const from = k ? SHAPES[k - 1] : FIELD, t = s.progress;
-    const pa = pose(from, scroll), pb = pose(s, scroll);
-    const low = Math.round((H - (s.bottom - scroll)) * dpr), high = Math.round((H - (s.top - scroll)) * dpr);
-    const y0 = Math.max(0, low), y1 = Math.min(canvas.height, high);
-    if (y1 <= y0) return;
-    gl.scissor(0, y0, canvas.width, y1 - y0);
-    gl.clearColor(colour.bg[k][0], colour.bg[k][1], colour.bg[k][2], 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    drawSky(k, low, high);
-
-    const dim = small.matches ? 0.45 : 1;    // text covers more of a phone screen
-    // Dark ink on a light page needs more weight than glow on black
-    const alpha = q => Math.min(1, q.alpha * (dark ? 1 : 1.4)) * (['field', 'hero', 'about'].includes(q.id) ? 1 : dim);
-    const open = k ? 1 : 1 - intro;          // the hero text is not there yet during the intro
-    const quiet = new Float32Array(8);
-    s.quiet.forEach(([x, y, w, h], i) => quiet.set([x * dpr, (H - (y - scroll)) * dpr, w * dpr * open, h * dpr * open], i * 4));
-
-    gl.uniformMatrix3fv(U.uRotA, false, pa.rot);
-    gl.uniformMatrix3fv(U.uRotB, false, pb.rot);
-    gl.uniform3fv(U.uPosA, pa.pos);
-    gl.uniform3fv(U.uPosB, pb.pos);
-    gl.uniform2f(U.uShell, from.shell, s.shell);
-    gl.uniform2f(U.uFlow, from.flow || 0, s.flow || 0);
-    gl.uniform2f(U.uAlpha, alpha(from), alpha(s));
-    gl.uniform2f(U.uBand, low, k ? high : high + canvas.height);
-    gl.uniform4fv(U['uQuiet[0]'], quiet);
-    gl.uniform1f(U.uFocus, s.id === 'about' ? focus.value : 0);
-    gl.uniform1f(U.uMorph, t);
-
-    if (!k) drawNeurons();
-    bind(from.points, s.points, seeds);
-    gl.uniform1f(U.uPoint, 1);
-    gl.uniform1f(U.uOpacity, dark ? 0.8 : 0.9);
-    gl.drawArrays(gl.POINTS, 0, drawn);
-
-    // Lines only make sense once the shape has assembled
-    gl.uniform1f(U.uPoint, 0);
-    const lines = t * 3 - 2;
-    if (lines <= 0) return;
-    if (s.lineCount) {
-      gl.uniform1f(U.uOpacity, lines * (dark ? 0.3 : 0.5));
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.lines);
-      gl.drawElements(gl.LINES, s.lineCount, gl.UNSIGNED_SHORT, 0);
-    }
-    if (s.id === 'hero') {
-      bind(spokes, spokes, seeds);
-      gl.uniform1f(U.uOpacity, 0.6 * labelsShown());
-      gl.drawArrays(gl.LINES, 0, labels.length * 2);
-    }
+  function placeLabels(cam, view, focal, at) {
+    labels.forEach(l => {
+      let o = 0;
+      if (l.stop === at.id && at.travel < 0.4) {
+        const v = l.at(), d = [v[0] - cam.eye[0], v[1] - cam.eye[1], v[2] - cam.eye[2]];
+        const x = view[0] * d[0] + view[3] * d[1] + view[6] * d[2], y = view[1] * d[0] + view[4] * d[1] + view[7] * d[2];
+        const w = -(view[2] * d[0] + view[5] * d[1] + view[8] * d[2]);
+        if (w > 0.6) {
+          const half = (l.el.offsetWidth || 80) / 2 + 8;
+          const px = (x * focal / (W / H) / w + cam.shift[0] + 1) * W / 2, py = (1 - y * focal / w - cam.shift[1]) * H / 2;
+          if (at.id === 'hero') o = clamp(1 - at.p * 5) * clamp(1 - intro * 5) * clamp(formed * 3 - 2) * (0.45 + 0.55 * clamp((v[2] + 1.6) / 3.2));
+          else if (at.id === 'projects') o = clamp((at.p - 0.17) * 20) * clamp(1 - at.travel * 4);
+          else o = clamp(1.4 - Math.abs(l.group - state.active) * 3) * clamp(1 - at.travel * 4);
+          const q = trip.quiet();                         // never on top of the text
+          if (px + half > q.x - q.w && px - half < q.x + q.w && py > q.y - q.h - 20 && py < q.y + q.h + 20) o = 0;
+          const cx = at.id === 'hero' ? clamp(px, half, W - half) : px;
+          if (o > 0) l.el.style.transform = `translate(${cx.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
+        }
+      }
+      if (Math.abs(o - l.shown) > 0.01 || (o === 0) !== (l.shown === 0)) { l.el.style.opacity = o.toFixed(2); l.shown = o; }
+    });
   }
 
   function frame(now) {
     frameId = 0;
     if (!alive) return;
-    const raw = now - last, dt = Math.min(raw, 50) / 1000, still = motion.matches;
+    const raw = now - last, dt = Math.min(raw, 60) / 1000;
     last = now;
-    const scroll = window.scrollY;
+    time += dt;
 
-    const ease = still ? 1 : 1 - Math.exp(-dt * 7);
-    if (!still) {
-      time += dt;
-      mouse.sx = lerp(mouse.sx, mouse.x, ease * 0.5);
-      mouse.sy = lerp(mouse.sy, mouse.y, ease * 0.5);
-      if (!drag.on) { drag.yaw += drag.vel; drag.vel *= 0.95; }
+    // The camera glides after the scroll position
+    const before = smooth;
+    smooth = lerp(smooth, window.scrollY, 1 - Math.exp(-dt * 6));
+    if (Math.abs(smooth - window.scrollY) < 0.3) smooth = window.scrollY;
+    speed = lerp(speed, clamp(Math.abs(smooth - before) / Math.max(dt, 0.001) / H / 2.5), 1 - Math.exp(-dt * 6));
+
+    mouse.sx = lerp(mouse.sx, mouse.x, 1 - Math.exp(-dt * 4));
+    mouse.sy = lerp(mouse.sy, mouse.y, 1 - Math.exp(-dt * 4));
+    if (!drag.on) { drag.yaw += drag.vel; drag.vel *= 0.95; }
+    formed = Math.min(1, formed + Math.min(raw, 100) / 1900);
+    if (!root.classList.contains('intro')) intro = Math.max(0, intro - Math.min(raw, 100) / 1300);
+
+    // Where are we, and what does the camera see from there?
+    const at = trip.at(smooth), here = CAMERA[at.id](at.p);
+    const phone = W / H < 0.9, side = c => phone ? [0, c.lift] : c.shift;
+    let cam = { eye: here.eye, at: here.at, shift: side(here) };
+    if (at.travel > 0 && at.next) {
+      const k = ease(at.travel), there = CAMERA[at.next](0), s = side(there);
+      cam = { eye: mix3(here.eye, there.eye, k), at: mix3(here.at, there.at, k), shift: [lerp(cam.shift[0], s[0], k), lerp(cam.shift[1], s[1], k)] };
     }
-    focus.value = lerp(focus.value, focus.target, ease);
-    const fade = still ? 1 : 1 - Math.exp(-dt * 12);
-    colour.bg.forEach((bg, k) => bg.forEach((c, n) => { bg[n] = lerp(c, colour.target[k][n], fade); }));
+    if (phone) cam.eye = add(cam.at, add(cam.eye, cam.at, -1), at.id === 'hero' ? 1 + 0.7 * (1 - at.p) * (1 - ease(intro)) + 0.35 * ease(intro) : 1.45);
+    const k = ease(intro);
+    cam.shift = [cam.shift[0] * (1 - k), lerp(cam.shift[1], 0.22, k)];
+    cam.eye = add(cam.eye, [mouse.sx * 0.22, -mouse.sy * 0.16, 0]);
 
-    colour.light = lerp(colour.light, dark ? 0 : 1, fade);
+    const fwd = unit(add(cam.at, cam.eye, -1)), roll = Math.sin(at.travel * Math.PI) * 0.16;
+    const right = unit(cross(fwd, [Math.sin(roll), Math.cos(roll), 0])), up = cross(right, fwd);
+    const view = [right[0], up[0], -fwd[0], right[1], up[1], -fwd[1], right[2], up[2], -fwd[2]];
+    const focal = FOCAL * (1 - 0.22 * speed);            // widens as it speeds up
 
-    gl.uniform1f(U.uTime, time);
-    gl.uniform1f(U.uFlowZ, time * 0.25 + (still ? 0 : scroll * 0.003));
-    gl.uniform1f(U.uAspect, W / H);
-    gl.uniform1f(U.uDpr, dpr);
-    gl.uniform1f(U.uSize, (dark ? 2.6 : 3.2) * dpr);
+    const yaw = time * 0.2 + 0.9 + drag.yaw, pitch = 0.14 + drag.pitch;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
+    state.spin = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
 
-    if (still) intro = 0;
-    else if (!root.classList.contains('intro')) intro = Math.max(0, intro - Math.min(raw, 100) / 1300);
+    const parts = { experience: 3, stack: 5 }[at.id];
+    state.stop = at.id;
+    state.active = parts ? step(at.p, parts) : at.id === 'projects' ? step((at.p - 0.2) / 0.8, BLOCKS) : 0;
+    state.focus = parts ? 1 - at.travel : at.id === 'projects' ? clamp((at.p - 0.12) * 12) * (1 - at.travel) : 0;
 
-    gl.enable(gl.SCISSOR_TEST);
-    SHAPES.forEach((s, k) => {
-      // Assembly progress eases towards the scroll position
-      const goal = k === 0 || still ? 1 : clamp((scroll - s.start) / (s.end - s.start), 0, 1);
-      if (s.progress === undefined) s.progress = k === 0 && !still ? 0 : goal;
-      if (k === 0 && played) s.progress = Math.min(1, s.progress + Math.min(raw, 100) / 1900);
-      else s.progress = lerp(s.progress, goal, k === 0 && !still ? 1 - Math.exp(-dt * 2) : ease);
-      if (s.bottom > scroll && s.top < scroll + H) drawSection(s, k, scroll);
-    });
-    gl.disable(gl.SCISSOR_TEST);
-    if (scroll < heroBox.y + heroBox.h) placeLabels(pose(HERO, scroll), scroll);
+    // Sky, world, then a soft bloom over it
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.disable(gl.BLEND);
+    flat(S);
+    gl.uniform3fv(S.night, NIGHT);
+    gl.uniform3fv(S.glowA, GLOW[0]);
+    gl.uniform3fv(S.glowB, GLOW[1]);
+    gl.uniform1f(S.time, time); gl.uniform1f(S.wide, W / H); gl.uniform1f(S.depth, at.whole);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    drawWorld(cam, view, focal, 1);
+
+    if (bloom) {
+      const [a, b] = targets;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
+      gl.viewport(0, 0, a.w, a.h);
+      gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      drawWorld(cam, view, focal, a.w / canvas.width);
+      gl.disable(gl.BLEND);
+      flat(B);
+      const pass = (from, to, x, y, gain) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.fb : null);
+        gl.bindTexture(gl.TEXTURE_2D, from.tex);
+        gl.uniform2f(B.dir, x / a.w, y / a.h); gl.uniform1f(B.gain, gain);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      };
+      pass(a, b, 1, 0, 1); pass(b, a, 0, 1, 1); pass(a, b, 2.2, 0, 1);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      pass(b, null, 0, 2.2, 0.95);
+    }
+    placeLabels(cam, view, focal, at);
 
     // Step quality down if the device can't keep up
-    if (!still && raw < 250) {
-      slow = raw > 26 ? slow + 1 : Math.max(0, slow - 1);
-      if (slow > 50) {
+    if (raw < 250) {
+      slow = raw > 27 ? slow + 1 : Math.max(0, slow - 1);
+      if (slow > 45) {
         slow = 0;
-        if (maxDpr > 1) { maxDpr = 1; layout(); }
-        else drawn = Math.max(2500, Math.round(drawn * 0.7));
+        if (maxDpr > 1.25) { maxDpr = 1.25; layout(); }
+        else if (bloom) bloom = false;
+        else if (maxDpr > 1) { maxDpr = 1; layout(); }
+        else thin = Math.max(0.35, thin * 0.75);
       }
     }
-    if (!still) request();
+    request();
   }
   function request() { if (!frameId && alive) frameId = requestAnimationFrame(frame); }
 
   /* ---------- start ---------- */
-  root.classList.add('has-3d');
-  const caption = document.querySelector('.mcp__caption');
-  const captionText = caption.textContent;
-  caption.textContent = '// drag to rotate';
+  root.classList.add('journey');
+  trip.layout();
+  smooth = window.scrollY;
   layout();
-  theme();
-  bind(FIELD.points, FIELD.points, seeds);   // the sky draws first, and every attribute needs a buffer
-
-  const relayout = () => { if (alive) { layout(); request(); } };
-  window.addEventListener('resize', relayout);
-  new ResizeObserver(relayout).observe(document.body);    // fonts, images
-  document.addEventListener('transitionend', e => {       // a revealed block has reached its final place
-    if (e.propertyName === 'transform' && e.target.hasAttribute('data-reveal')) relayout();
-  });
-  window.addEventListener('scroll', request, { passive: true });
-  motion.addEventListener('change', request);
-  new MutationObserver(() => { if (alive) { theme(); request(); } })
-    .observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-
-  canvas.addEventListener('webglcontextlost', () => {     // back to the flat hero
+  window.addEventListener('resize', layout);
+  canvas.addEventListener('webglcontextlost', () => {     // back to an ordinary page
     alive = false;
-    root.classList.remove('has-3d');
-    box.style.opacity = '';
-    caption.textContent = captionText;
-    labels.forEach(({ el }) => ['transform', 'opacity', 'z-index'].forEach(k => el.style.removeProperty(k)));
+    root.classList.remove('journey');
+    trip.layout();
   });
   request();
 })();

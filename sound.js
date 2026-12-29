@@ -100,18 +100,18 @@
       whoosh(1800, 300, 0.9, 0.12, 0.3);
       [659.25, 554.37, 440].forEach((f, i) => note(f, 0.1, 1.8, { at: i * 0.11 }));
     },
+    () => {                                              // about: a mellow bell
+      [[293.66, 0.16, 2.6], [587.33, 0.08, 1.9], [811, 0.035, 1.1], [1586, 0.018, 0.6]].forEach(([f, l, d]) => note(f, l, d));
+    },
     () => {                                              // experience: rushing through the tunnel
       whoosh(300, 3200, 0.55, 0.3, 0.75);
       note(92.5, 0.28, 1.1, { attack: 0.12, to: 185 });
     },
-    () => {                                              // stack: five blocks landing on each other
-      [146.83, 220, 293.66, 369.99, 440].forEach((f, i) => note(f, 0.2, 0.22, { type: 'triangle', at: i * 0.09, attack: 0.003 }));
-    },
     () => {                                              // projects: data sparkling across a network
       [1318.5, 987.77, 1480, 1108.7, 1975.5, 1661.2].forEach((f, i) => note(f, 0.05, 0.3, { at: i * 0.065 + Math.random() * 0.02, attack: 0.003 }));
     },
-    () => {                                              // about: a mellow bell
-      [[293.66, 0.16, 2.6], [587.33, 0.08, 1.9], [811, 0.035, 1.1], [1586, 0.018, 0.6]].forEach(([f, l, d]) => note(f, l, d));
+    () => {                                              // stack: five blocks landing on each other
+      [146.83, 220, 293.66, 369.99, 440].forEach((f, i) => note(f, 0.2, 0.22, { type: 'triangle', at: i * 0.09, attack: 0.003 }));
     },
     () => {                                              // contact: a call going out, and its answer
       note(880, 0.14, 0.9, { to: 830 });
