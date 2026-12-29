@@ -6,6 +6,31 @@
 document.getElementById('year').textContent = new Date().getFullYear();
 
 /* =========================================================
+   INTRO — hands over to the page by itself. Scrolling skips it;
+   a click or key does not, as that is what lets sound join in.
+   ========================================================= */
+(function intro() {
+  const root = document.documentElement;
+  if (!root.classList.contains('intro')) return;
+  const skips = ['wheel', 'touchmove'];
+
+  // A reload may still restore the old position, and the intro lives at the top
+  const stayOnTop = () => { if (window.scrollY) window.scrollTo({ top: 0, behavior: 'instant' }); };
+  stayOnTop();
+  window.addEventListener('scroll', stayOnTop);
+
+  function finish() {
+    clearTimeout(timer);
+    skips.forEach(t => window.removeEventListener(t, finish));
+    window.removeEventListener('scroll', stayOnTop);
+    root.classList.replace('intro', 'intro-done');
+    document.dispatchEvent(new CustomEvent('intro:done'));   // heard by sound.js
+  }
+  const timer = setTimeout(finish, 2900);
+  skips.forEach(t => window.addEventListener(t, finish, { passive: true }));
+})();
+
+/* =========================================================
    ROTATING QUOTES
    ========================================================= */
 (function rotatingQuotes() {
@@ -53,14 +78,14 @@ document.getElementById('year').textContent = new Date().getFullYear();
   const root = document.documentElement;
   const btn  = document.getElementById('themeToggle');
 
-  // Persist preference
-  const saved = localStorage.getItem('theme');
+  // Every visit starts dark; a switch to light lasts until the tab is closed
+  const saved = sessionStorage.getItem('theme');
   if (saved) root.setAttribute('data-theme', saved);
 
   btn.addEventListener('click', () => {
     const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     root.setAttribute('data-theme', next);
-    localStorage.setItem('theme', next);
+    sessionStorage.setItem('theme', next);
   });
 })();
 
@@ -70,10 +95,13 @@ document.getElementById('year').textContent = new Date().getFullYear();
 (function typewriter() {
   const el = document.getElementById('typewriter');
   const phrases = [
-    'whoami — AI & Data Science Engineer',
-    'building intelligence into every system',
+    'AI agents',
+    'MCP architectures',
+    'forecasting apps',
+    'data pipelines',
   ];
-  let phraseIdx = 0, charIdx = 0, deleting = false;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;   // keeps the first phrase
+  let phraseIdx = 0, charIdx = phrases[0].length, deleting = true;
   const SPEED_TYPE = 52, SPEED_DEL = 26, PAUSE_END = 2400, PAUSE_START = 500;
 
   function tick() {
@@ -94,7 +122,7 @@ document.getElementById('year').textContent = new Date().getFullYear();
       setTimeout(tick, SPEED_DEL);
     }
   }
-  setTimeout(tick, 900);
+  setTimeout(tick, PAUSE_END);
 })();
 
 /* =========================================================
@@ -103,6 +131,10 @@ document.getElementById('year').textContent = new Date().getFullYear();
 (function navBehavior() {
   const nav      = document.getElementById('nav');
   const sections = Array.from(document.querySelectorAll('section[id]'));
+  const links    = Array.from(document.querySelectorAll('.nav__link'));
+  const glider   = nav.querySelector('.nav__glider');
+
+  let here = null;
 
   function updateNav() {
     nav.classList.toggle('scrolled', window.scrollY > 20);
@@ -116,12 +148,32 @@ document.getElementById('year').textContent = new Date().getFullYear();
       if (sec.offsetTop <= trigger) current = sec;
     });
 
-    document.querySelectorAll('.nav__link').forEach(link => {
-      link.classList.toggle('active', link.getAttribute('href') === `#${current.id}`);
+    if (here && here !== current) {
+      document.dispatchEvent(new CustomEvent('section:change', { detail: sections.indexOf(current) }));   // heard by sound.js
+    }
+    here = current;
+
+    let active = null;
+    links.forEach(link => {
+      const on = link.getAttribute('href') === `#${current.id}`;
+      link.classList.toggle('active', on);
+      if (on) { active = link; link.setAttribute('aria-current', 'true'); }
+      else link.removeAttribute('aria-current');
     });
+
+    glider.classList.toggle('on', Boolean(active));
+    if (active) {
+      glider.style.setProperty('--x', `${active.parentElement.offsetLeft}px`);
+      glider.style.setProperty('--w', `${active.parentElement.offsetWidth}px`);
+    }
+
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    nav.style.setProperty('--progress', max > 0 ? Math.min(1, window.scrollY / max).toFixed(4) : 0);
   }
 
   window.addEventListener('scroll', updateNav, { passive: true });
+  window.addEventListener('resize', updateNav);
+  if (document.fonts) document.fonts.ready.then(updateNav);
   updateNav();
 })();
 
@@ -252,7 +304,8 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
    ========================================================= */
 (function neuralBackground() {
   const canvas = document.getElementById('neuralCanvas');
-  if (!canvas) return;
+  // Fallback only: scene3d.js replaces this when WebGL is available
+  if (!canvas || document.documentElement.classList.contains('has-3d')) return;
   const ctx = canvas.getContext('2d');
 
   let W, H, nodes, animId;
@@ -351,29 +404,178 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
 })();
 
 /* =========================================================
-   3D CARD TILT — timeline cards only (skill cards now flip)
+   3D CARD TILT — follows the mouse, with real perspective
    ========================================================= */
 (function cardTilt() {
-  const cards = document.querySelectorAll('.timeline__card');
+  if (!window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return;
 
-  cards.forEach(card => {
-    card.addEventListener('mousemove', e => {
-      const rect = card.getBoundingClientRect();
-      const dx   = (e.clientX - rect.left  - rect.width  / 2) / (rect.width  / 2);
-      const dy   = (e.clientY - rect.top   - rect.height / 2) / (rect.height / 2);
-      card.style.transform = `translateY(-4px) rotateX(${-dy * 5}deg) rotateY(${dx * 5}deg)`;
-      card.style.setProperty('--mx', `${((e.clientX - rect.left) / rect.width)  * 100}%`);
-      card.style.setProperty('--my', `${((e.clientY - rect.top)  / rect.height) * 100}%`);
+  // Larger surfaces get a smaller angle
+  const targets = { '.timeline__card': 4, '.contact__link--email': 10 };
+
+  Object.entries(targets).forEach(([selector, max]) => {
+    document.querySelectorAll(selector).forEach(card => {
+      card.addEventListener('mousemove', e => {
+        const rect = card.getBoundingClientRect();
+        const dx = (e.clientX - rect.left - rect.width  / 2) / (rect.width  / 2);
+        const dy = (e.clientY - rect.top  - rect.height / 2) / (rect.height / 2);
+        card.style.transform =
+          `perspective(1100px) translateY(-4px) rotateX(${-dy * max}deg) rotateY(${dx * max}deg)`;
+      });
+      card.addEventListener('mouseleave', () => { card.style.transform = ''; });
     });
-    card.addEventListener('mouseleave', () => { card.style.transform = ''; });
   });
 })();
 
 /* =========================================================
-   FLIP CARDS — touch toggle for mobile
+   AUTO TOUR — steps through a widget while it is on screen,
+   until the returned stop() is called by the visitor
    ========================================================= */
-(function flipCards() {
-  document.querySelectorAll('.flip-card').forEach(card => {
-    card.addEventListener('click', () => card.classList.toggle('flipped'));
+function autoTour(el, next, ms) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  let onScreen = false;
+  const obs = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }, { threshold: 0.3 });
+  obs.observe(el);
+  const timer = setInterval(() => { if (onScreen) next(); }, ms);
+  return () => { clearInterval(timer); obs.disconnect(); };
+}
+
+/* =========================================================
+   STACK — 3D tower linked to the list of skills
+   ========================================================= */
+(function stackTower() {
+  const wrap = document.getElementById('stack3d');
+  if (!wrap) return;
+  const body  = wrap.querySelector('.tower__body');
+  const parts = Array.from(wrap.querySelectorAll('[data-layer]'));
+  const count = wrap.querySelectorAll('.layer').length;
+  const calm  = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let current = 1;
+
+  function select(layer) {
+    current = layer;
+    parts.forEach(p => {
+      const on = Number(p.dataset.layer) === layer;
+      p.classList.toggle('active', on);
+      const btn = p.querySelector('.layer__btn');
+      if (btn) btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  parts.forEach(p => {
+    const pick = () => { stop(); select(Number(p.dataset.layer)); };
+    p.addEventListener('click', pick);
+    p.addEventListener('focusin', pick);
+    p.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') pick(); });
+  });
+
+  const stop = autoTour(wrap, () => select((current + 1) % count), 2600);
+
+  // The tower turns slightly with the mouse
+  if (!calm) wrap.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const rect = wrap.getBoundingClientRect();
+    body.style.setProperty('--turn', `${((e.clientX - rect.left) / rect.width - 0.5) * -16}deg`);
+  });
+
+  select(current);
+})();
+
+/* =========================================================
+   3D WINDOWS — code editor and app window turn with the mouse
+   ========================================================= */
+(function windows() {
+  if (!window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return;
+  // area that listens, window that turns, degrees of turn
+  [['hero', '.editor__window', -14], ['showcase', '.window', 18]].forEach(([id, selector, turn]) => {
+    const area = document.getElementById(id);
+    const win  = area && area.querySelector(selector);
+    if (!win) return;
+    area.addEventListener('pointermove', e => {
+      const rect = area.getBoundingClientRect();
+      win.style.setProperty('--ry', `${((e.clientX - rect.left) / rect.width) * turn}deg`);
+      win.style.setProperty('--rx', `${((e.clientY - rect.top) / rect.height - 0.5) * -10}deg`);
+    });
+    area.addEventListener('pointerleave', () => {
+      win.style.removeProperty('--ry');
+      win.style.removeProperty('--rx');
+    });
+  });
+})();
+
+/* =========================================================
+   PROJECT — pipeline walkthrough (3D card carousel)
+   ========================================================= */
+(function pipelineFlow() {
+  const flow = document.getElementById('flow');
+  if (!flow) return;
+  const track = flow.querySelector('.flow__track');
+  const cards = Array.from(flow.querySelectorAll('.flow__card'));
+  const steps = Array.from(flow.querySelectorAll('.flow__step'));
+  let current = 0;
+
+  function show(index) {
+    current = Math.max(0, Math.min(cards.length - 1, index));
+    cards.forEach((card, i) => {
+      const d = i - current, side = Math.sign(d), far = Math.abs(d);
+      card.classList.toggle('active', !d);
+      card.classList.toggle('after', d > 0);
+      card.classList.toggle('far', far > 1);
+      card.style.setProperty('--x', `${side * (far ? 250 + (far - 1) * 100 : 0)}px`);
+      card.style.setProperty('--z', `${far ? -120 - far * 50 : 0}px`);
+      card.style.setProperty('--r', `${side * -46}deg`);
+      card.style.zIndex = 10 - far;
+      steps[i].setAttribute('aria-pressed', String(!d));
+    });
+  }
+
+  const stop = autoTour(track, () => show((current + 1) % cards.length), 3400);
+  const pick = i => { stop(); show(i); };
+
+  steps.forEach((step, i) => step.addEventListener('click', () => pick(i)));
+  flow.addEventListener('keydown', e => {
+    const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    pick(current + move);
+    steps[current].focus();
+  });
+
+  // A drag or swipe moves one step; a plain click picks that card
+  let startX = null;
+  track.addEventListener('pointerdown', e => { startX = e.clientX; });
+  track.addEventListener('pointercancel', () => { startX = null; });
+  track.addEventListener('pointerup', e => {
+    if (startX === null) return;
+    const dx = e.clientX - startX;
+    startX = null;
+    if (Math.abs(dx) > 40) { pick(current - Math.sign(dx)); return; }
+    const card = e.target.closest('.flow__card');
+    if (card) pick(Number(card.dataset.step));
+  });
+
+  show(0);
+})();
+
+/* =========================================================
+   ABOUT — each card isolates its half of the 3D shape
+   ========================================================= */
+(function aboutSides() {
+  const sides = Array.from(document.querySelectorAll('.side'));
+
+  function focus(name) {
+    sides.forEach(s => {
+      const on = s.dataset.focus === name;
+      s.classList.toggle('active', on);
+      s.querySelector('.side__btn').setAttribute('aria-pressed', String(on));
+    });
+    document.dispatchEvent(new CustomEvent('scene:focus', { detail: name }));   // heard by scene3d.js
+  }
+
+  sides.forEach(s => {
+    s.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') focus(s.dataset.focus); });
+    s.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') focus(null); });
+    s.addEventListener('click', () => focus(s.dataset.focus));
+    s.addEventListener('focusin', () => focus(s.dataset.focus));
+    s.addEventListener('focusout', () => focus(null));
   });
 })();

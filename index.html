@@ -10,18 +10,33 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <script>
+    // Play the intro on entry and on reload, but not on Back/Forward or a link to one section
+    (function () {
+      var nav = performance.getEntriesByType('navigation')[0], type = nav ? nav.type : 'navigate';
+      if (type === 'back_forward' || (location.hash && type !== 'reload')) return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      history.scrollRestoration = 'manual';
+      if (location.hash) history.replaceState(null, '', location.href.split('#')[0]);
+      document.documentElement.classList.add('intro');
+    })();
+  </script>
 </head>
 
 <body>
+
+  <!-- Full-page WebGL scene (scene3d.js) -->
+  <canvas class="scene3d" id="scene3d" aria-hidden="true"></canvas>
 
   <!-- NAV -->
   <nav class="nav" id="nav" role="navigation" aria-label="Main navigation">
     <div class="nav__inner">
       <a class="nav__logo" href="#hero" aria-label="Home">
-        <span class="nav__logo-bracket">[</span>bharadwaj<span class="nav__logo-bracket">]</span>
+        <span class="nav__cube" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="nav__file">bharadwaj<span>.py</span></span>
       </a>
       <ul class="nav__links" role="list">
         <li><a href="#experience" class="nav__link">Experience</a></li>
@@ -29,8 +44,18 @@
         <li><a href="#projects" class="nav__link">Projects</a></li>
         <li><a href="#about" class="nav__link">About</a></li>
         <li><a href="#contact" class="nav__link">Contact</a></li>
+        <li class="nav__glider" aria-hidden="true"></li>
       </ul>
       <div class="nav__right">
+        <button class="theme-toggle sound-toggle" id="soundToggle" aria-label="Sound" aria-pressed="false" title="Sound off">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H3v6h3l5 4z" />
+            <path class="sound-toggle__off" d="m16 9.5 5 5m0-5-5 5" />
+            <path class="sound-toggle__on" d="M15 9.2a4 4 0 0 1 0 5.6" />
+            <path class="sound-toggle__on" d="M17.8 6.4a8 8 0 0 1 0 11.2" />
+          </svg>
+        </button>
         <button class="theme-toggle" id="themeToggle" aria-label="Toggle light/dark mode">
           <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">
             <!-- Sun -->
@@ -54,7 +79,7 @@
           </span>
         </button>
         <a href="assets/resume/Bharadwaj_Resume.pdf" target="_blank" rel="noopener noreferrer"
-          class="btn btn--outline nav__resume" aria-label="View Resume">Resume ↗</a>
+          class="btn btn--primary nav__resume" aria-label="View Resume">Resume ↗</a>
       </div>
       <button class="nav__hamburger" id="hamburger" aria-label="Toggle menu" aria-expanded="false"
         aria-controls="mobile-menu">
@@ -72,6 +97,12 @@
     </div>
   </nav>
 
+  <!-- INTRO: plays once per page load, then removes itself (main.js) -->
+  <div class="intro__text" id="intro" aria-hidden="true">
+    <p class="intro__name">Bharadwaj I V V S</p>
+    <p class="intro__role">AI &amp; Data Science Engineer</p>
+  </div>
+
   <main>
 
     <!-- HERO -->
@@ -82,61 +113,32 @@
 
       <div class="hero__inner">
         <div class="hero__content">
-          <p class="hero__prompt" aria-label="Terminal prompt">
-            <span class="hero__cursor" aria-hidden="true">$</span>
-            <span id="typewriter" aria-live="polite"></span>
-          </p>
-
-          <h1 class="hero__name" id="hero-title">
-            <span class="hero__name-first">Bharadwaj</span>
-            <span class="hero__name-last">I V V S</span>
+          <h1 class="hero__headline" id="hero-title" aria-label="Bharadwaj I V V S. I build production AI agents">
+            <span aria-hidden="true">I build production<br /><span class="hero__typed" id="typewriter">AI agents</span></span>
           </h1>
 
-          <p class="hero__title">AI &amp; Data Science Engineer</p>
-
           <p class="hero__bio">
-            I build production AI agents and wire them into the systems teams already run on —
-            observability stacks, cloud infrastructure, and internal tools —
-            using AWS Bedrock, Claude, and multi-server MCP architectures.
+            I wire them into the systems teams already run on: observability stacks, cloud
+            infrastructure, and internal tools, using AWS Bedrock, Claude, and multi-server MCP
+            architectures.
           </p>
-
-          <!-- Rotating AI/DS quote -->
-          <figure class="hero__quote" aria-live="polite" aria-label="Rotating quote">
-            <blockquote class="hero__quote-text" id="quoteText"></blockquote>
-            <figcaption class="hero__quote-author" id="quoteAuthor"></figcaption>
-          </figure>
 
           <div class="hero__actions">
             <a href="#experience" class="btn btn--primary">See the work</a>
             <a href="#contact" class="btn btn--ghost">Get in touch</a>
           </div>
 
-          <ul class="hero__meta" aria-label="Quick facts">
-            <li>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                aria-hidden="true">
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                <circle cx="12" cy="10" r="3" />
-              </svg>
-              Telangana, India
-            </li>
-            <li>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-              5+ yrs experience
-            </li>
-            <li>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                aria-hidden="true">
-                <rect x="2" y="7" width="20" height="14" rx="2" />
-                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-              </svg>
-              Genpact
-            </li>
-          </ul>
+          <!-- Quick facts, as code -->
+          <div class="editor" id="editor">
+            <div class="editor__window">
+              <div class="editor__bar" aria-hidden="true"><i></i><i></i><i></i><span>bharadwaj.py</span></div>
+              <pre class="editor__code" aria-label="Quick facts"><code><span class="ln"><b class="tok-key">class</b> <b class="tok-name">Bharadwaj</b>(<b class="tok-base">IVVS</b>):</span><span class="ln">    role = <b class="tok-str">"Data Science Engineer"</b></span><span class="ln">    works_at = <b class="tok-str">"Genpact"</b></span><span class="ln">    based_in = <b class="tok-str">"Telangana, India"</b></span><span class="ln">    experience = <b class="tok-str">"5+ years"</b></span><span class="ln">    builds_with = [<b class="tok-str">"Bedrock"</b>, <b class="tok-str">"Claude"</b>, <b class="tok-str">"MCP"</b>]</span></code></pre>
+              <figure class="hero__quote" aria-label="Rotating quote">
+                <blockquote class="hero__quote-text" id="quoteText"></blockquote>
+                <figcaption class="hero__quote-author" id="quoteAuthor"></figcaption>
+              </figure>
+            </div>
+          </div>
         </div>
 
         <!-- AI/ML Brain Diagram -->
@@ -206,7 +208,6 @@
           </div>
         </div>
       </div>
-
       <div class="hero__scroll" aria-hidden="true">
         <span>scroll</span>
         <div class="hero__scroll-line"></div>
@@ -325,151 +326,97 @@
         <header class="section__header">
           <p class="section__cmd" aria-hidden="true">$ cat skills.yaml</p>
           <h2 class="section__title" id="stack-heading">Stack</h2>
-          <p class="section__sub">Hover each card to flip</p>
+          <p class="section__sub">Pick a layer to pull it out of the stack</p>
         </header>
 
-        <div class="skills__grid">
+        <div class="stack3d" id="stack3d" data-reveal>
 
-          <!-- Card 1 -->
-          <div class="flip-card" data-reveal>
-            <div class="flip-card__inner">
-              <div class="flip-card__front">
-                <div class="flip-card__icon" style="--icon-color:#22d3ee">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <polyline points="16 18 22 12 16 6" />
-                    <polyline points="8 6 2 12 8 18" />
-                  </svg>
-                </div>
-                <h3 class="flip-card__title">Languages &amp; Frameworks</h3>
-                <p class="flip-card__hint">hover to see stack</p>
-                <div class="flip-card__bar" style="--bar-color:#22d3ee"></div>
+          <!-- Decorative 3D tower; the list beside it holds the content -->
+          <div class="tower" aria-hidden="true">
+            <div class="tower__body">
+              <div class="slab" data-layer="4" style="--c:#fbbf24; --level:0">
+                <div class="slab__top"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8m-4-4v4" /></svg></div>
+                <div class="slab__front">Cloud &amp; DevOps</div>
+                <div class="slab__side"></div>
               </div>
-              <div class="flip-card__back" style="--back-glow:#22d3ee">
-                <h3 class="flip-card__back-title">Languages &amp; Frameworks</h3>
-                <ul class="flip-card__tags">
-                  <li>Python</li>
-                  <li>TypeScript</li>
-                  <li>FastAPI</li>
-                  <li>Django</li>
-                  <li>Flask</li>
-                </ul>
+              <div class="slab" data-layer="3" style="--c:#f472b6; --level:1">
+                <div class="slab__top"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" /><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" /></svg></div>
+                <div class="slab__front">Databases &amp; Tools</div>
+                <div class="slab__side"></div>
+              </div>
+              <div class="slab" data-layer="2" style="--c:#22d3ee; --level:2">
+                <div class="slab__top"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" /></svg></div>
+                <div class="slab__front">Languages &amp; Frameworks</div>
+                <div class="slab__side"></div>
+              </div>
+              <div class="slab" data-layer="1" style="--c:#a78bfa; --level:3">
+                <div class="slab__top"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2L2 7l10 5 10-5-10-5z" /><path d="M2 17l10 5 10-5" /><path d="M2 12l10 5 10-5" /></svg></div>
+                <div class="slab__front">AI &amp; LLMs</div>
+                <div class="slab__side"></div>
+              </div>
+              <div class="slab" data-layer="0" style="--c:#34d399; --level:4">
+                <div class="slab__top"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3" /><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83" /></svg></div>
+                <div class="slab__front">Core Concepts</div>
+                <div class="slab__side"></div>
               </div>
             </div>
           </div>
 
-          <!-- Card 2 -->
-          <div class="flip-card" data-reveal>
-            <div class="flip-card__inner">
-              <div class="flip-card__front">
-                <div class="flip-card__icon" style="--icon-color:#a78bfa">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <path d="M12 2L2 7l10 5 10-5-10-5z" />
-                    <path d="M2 17l10 5 10-5" />
-                    <path d="M2 12l10 5 10-5" />
-                  </svg>
-                </div>
-                <h3 class="flip-card__title">AI &amp; LLMs</h3>
-                <p class="flip-card__hint">hover to see stack</p>
-                <div class="flip-card__bar" style="--bar-color:#a78bfa"></div>
-              </div>
-              <div class="flip-card__back" style="--back-glow:#a78bfa">
-                <h3 class="flip-card__back-title">AI &amp; LLMs</h3>
-                <ul class="flip-card__tags">
-                  <li>NLP</li>
-                  <li>Claude</li>
-                  <li>LLMs</li>
-                  <li>AI Agents</li>
-                  <li>Function Calling</li>
-                  <li>MCP</li>
-                  <li>RAG</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <!-- Card 3 -->
-          <div class="flip-card" data-reveal>
-            <div class="flip-card__inner">
-              <div class="flip-card__front">
-                <div class="flip-card__icon" style="--icon-color:#f472b6">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <ellipse cx="12" cy="5" rx="9" ry="3" />
-                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
-                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
-                  </svg>
-                </div>
-                <h3 class="flip-card__title">Databases &amp; Tools</h3>
-                <p class="flip-card__hint">hover to see stack</p>
-                <div class="flip-card__bar" style="--bar-color:#f472b6"></div>
-              </div>
-              <div class="flip-card__back" style="--back-glow:#f472b6">
-                <h3 class="flip-card__back-title">Databases &amp; Tools</h3>
-                <ul class="flip-card__tags">
-                  <li>SQL</li>
-                  <li>MongoDB</li>
-                  <li>Docker</li>
-                  <li>Git</li>
-                  <li>Gemini AI</li>
-                  <li>Vertex AI</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <!-- Card 4 -->
-          <div class="flip-card" data-reveal>
-            <div class="flip-card__inner">
-              <div class="flip-card__front">
-                <div class="flip-card__icon" style="--icon-color:#fbbf24">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <rect x="2" y="3" width="20" height="14" rx="2" />
-                    <path d="M8 21h8m-4-4v4" />
-                  </svg>
-                </div>
-                <h3 class="flip-card__title">Cloud &amp; DevOps</h3>
-                <p class="flip-card__hint">hover to see stack</p>
-                <div class="flip-card__bar" style="--bar-color:#fbbf24"></div>
-              </div>
-              <div class="flip-card__back" style="--back-glow:#fbbf24">
-                <h3 class="flip-card__back-title">Cloud &amp; DevOps</h3>
-                <ul class="flip-card__tags">
-                  <li>AWS</li>
-                  <li>GCP</li>
-                  <li>Docker</li>
-                  <li>GitHub Actions</li>
-                  <li>Nginx</li>
-                  <li>Linux</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <!-- Card 5 -->
-          <div class="flip-card" data-reveal>
-            <div class="flip-card__inner">
-              <div class="flip-card__front">
-                <div class="flip-card__icon" style="--icon-color:#34d399">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <circle cx="12" cy="12" r="3" />
-                    <path
-                      d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83" />
-                  </svg>
-                </div>
-                <h3 class="flip-card__title">Core Concepts</h3>
-                <p class="flip-card__hint">hover to see stack</p>
-                <div class="flip-card__bar" style="--bar-color:#34d399"></div>
-              </div>
-              <div class="flip-card__back" style="--back-glow:#34d399">
-                <h3 class="flip-card__back-title">Core Concepts</h3>
-                <ul class="flip-card__tags">
-                  <li>Prompt Engineering</li>
-                  <li>Workflow Automation</li>
-                  <li>OpenCV</li>
-                  <li>OCR</li>
-                </ul>
-              </div>
-            </div>
-          </div>
+          <ol class="layers">
+            <li class="layer" data-layer="0" style="--c:#34d399">
+              <h3 class="layer__title"><button type="button" class="layer__btn" aria-pressed="false"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3" /><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83" /></svg>Core Concepts</button></h3>
+              <ul class="layer__tags">
+                <li>Prompt Engineering</li>
+                <li>Workflow Automation</li>
+                <li>OpenCV</li>
+                <li>OCR</li>
+              </ul>
+            </li>
+            <li class="layer" data-layer="1" style="--c:#a78bfa">
+              <h3 class="layer__title"><button type="button" class="layer__btn" aria-pressed="false"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2L2 7l10 5 10-5-10-5z" /><path d="M2 17l10 5 10-5" /><path d="M2 12l10 5 10-5" /></svg>AI &amp; LLMs</button></h3>
+              <ul class="layer__tags">
+                <li>NLP</li>
+                <li>Claude</li>
+                <li>LLMs</li>
+                <li>AI Agents</li>
+                <li>Function Calling</li>
+                <li>MCP</li>
+                <li>RAG</li>
+              </ul>
+            </li>
+            <li class="layer" data-layer="2" style="--c:#22d3ee">
+              <h3 class="layer__title"><button type="button" class="layer__btn" aria-pressed="false"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" /></svg>Languages &amp; Frameworks</button></h3>
+              <ul class="layer__tags">
+                <li>Python</li>
+                <li>TypeScript</li>
+                <li>FastAPI</li>
+                <li>Django</li>
+                <li>Flask</li>
+              </ul>
+            </li>
+            <li class="layer" data-layer="3" style="--c:#f472b6">
+              <h3 class="layer__title"><button type="button" class="layer__btn" aria-pressed="false"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" /><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" /></svg>Databases &amp; Tools</button></h3>
+              <ul class="layer__tags">
+                <li>SQL</li>
+                <li>MongoDB</li>
+                <li>Docker</li>
+                <li>Git</li>
+                <li>Gemini AI</li>
+                <li>Vertex AI</li>
+              </ul>
+            </li>
+            <li class="layer" data-layer="4" style="--c:#fbbf24">
+              <h3 class="layer__title"><button type="button" class="layer__btn" aria-pressed="false"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8m-4-4v4" /></svg>Cloud &amp; DevOps</button></h3>
+              <ul class="layer__tags">
+                <li>AWS</li>
+                <li>GCP</li>
+                <li>Docker</li>
+                <li>GitHub Actions</li>
+                <li>Nginx</li>
+                <li>Linux</li>
+              </ul>
+            </li>
+          </ol>
 
         </div>
       </div>
@@ -483,108 +430,132 @@
           <h2 class="section__title" id="projects-heading">Projects</h2>
         </header>
 
-        <div class="projects__grid">
+        <article class="project" aria-labelledby="project-name">
 
-          <!-- Featured Project -->
-          <article class="proj-card proj-card--featured" data-reveal aria-label="India Legal AI project">
-            <div class="proj-card__glow" aria-hidden="true"></div>
-
-            <div class="proj-card__header">
-              <div class="proj-card__meta">
-                <span class="proj-card__badge proj-card__badge--featured">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                  Featured Project
-                </span>
-                <span class="proj-card__flag" aria-label="India">&#127470;&#127475;</span>
-              </div>
-              <div class="proj-card__links">
-                <a href="https://github.com/Bharadwaj-Sathya/india-legal-ai" class="proj-card__icon-link" aria-label="View on GitHub" title="GitHub">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
-                </a>
-                <!-- <a href="https://india-legal-ai.vercel.app/" class="proj-card__icon-link" aria-label="Live demo" title="Live">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-                </a> -->
-              </div>
-            </div>
-
-            <div class="proj-card__body">
-              <h3 class="proj-card__name">India Legal AI</h3>
-              <p class="proj-card__tagline">AI-Powered Indian Legal Knowledge Assistant</p>
-              <p class="proj-card__desc">
-                An evidence-grounded AI assistant that helps users understand the Constitution of India,
-                Indian laws, legal sections, and historical-to-current legal provisions. Uses Hybrid RAG
-                to retrieve relevant provisions from authoritative legal documents and generate clear,
-                citation-backed explanations.
+          <!-- Summary + tilted app window -->
+          <div class="showcase" id="showcase" data-reveal>
+            <div class="showcase__info">
+              <p class="showcase__badge">Featured project <span role="img" aria-label="India">&#127470;&#127475;</span></p>
+              <h3 class="showcase__name" id="project-name">India Legal AI</h3>
+              <p class="showcase__tagline">AI-Powered Indian Legal Knowledge Assistant</p>
+              <p class="showcase__desc">
+                An evidence-grounded assistant that helps people understand the Constitution of India,
+                Indian laws, and how historical provisions map to current ones. Hybrid RAG retrieves the
+                relevant provisions from authoritative documents and explains them with citations.
               </p>
-
-              <div class="proj-card__arch">
-                <span class="proj-arch__label">Core LLM Pipeline</span>
-                <div class="proj-pipeline">
-                  <span class="proj-pipeline__step">Legal PDFs</span>
-                  <span class="proj-pipeline__arrow">&rarr;</span>
-                  <span class="proj-pipeline__step">Ingestion</span>
-                  <span class="proj-pipeline__arrow">&rarr;</span>
-                  <span class="proj-pipeline__step">Chunking</span>
-                  <span class="proj-pipeline__arrow">&rarr;</span>
-                  <span class="proj-pipeline__step">Embeddings</span>
-                  <span class="proj-pipeline__arrow">&rarr;</span>
-                  <span class="proj-pipeline__step">Hybrid Retrieval</span>
-                  <span class="proj-pipeline__arrow">&rarr;</span>
-                  <span class="proj-pipeline__step">Reranking</span>
-                  <span class="proj-pipeline__arrow">&rarr;</span>
-                  <span class="proj-pipeline__step highlight">LLM</span>
-                  <span class="proj-pipeline__arrow">&rarr;</span>
-                  <span class="proj-pipeline__step">Cited Answer</span>
-                </div>
-              </div>
-
-              <div class="proj-card__capabilities">
-                <span class="proj-arch__label">Key capabilities</span>
-                <ul class="proj-cap__list">
-                  <li><span class="proj-cap__emoji">&#9878;&#65039;</span> Legal section discovery</li>
-                  <li><span class="proj-cap__emoji">&#128214;</span> Constitution &amp; Act-based Q&amp;A</li>
-                  <li><span class="proj-cap__emoji">&#128260;</span> Historical-to-current law mapping</li>
-                  <li><span class="proj-cap__emoji">&#128270;</span> Hybrid semantic + keyword search</li>
-                  <li><span class="proj-cap__emoji">&#128209;</span> Section, subsection &amp; clause retrieval</li>
-                  <li><span class="proj-cap__emoji">&#128279;</span> Source citations &amp; evidence tracking</li>
-                  <li><span class="proj-cap__emoji">&#128737;&#65039;</span> Hallucination detection &amp; confidence scoring</li>
-                  <li><span class="proj-cap__emoji">&#128172;</span> Conversational legal document Q&amp;A</li>
-                </ul>
-              </div>
-
-              <div class="proj-card__queries">
-                <span class="proj-arch__label">Example queries</span>
-                <div class="proj-queries__list">
-                  <span class="proj-query">&ldquo;What is Section 420?&rdquo;</span>
-                  <span class="proj-query">&ldquo;Current equivalent of IPC 420?&rdquo;</span>
-                  <span class="proj-query">&ldquo;Explain Article 21 in simple language.&rdquo;</span>
-                  <span class="proj-query">&ldquo;What is Section 318(4) of BNS?&rdquo;</span>
-                  <span class="proj-query">&ldquo;Difference between IPC and BNS?&rdquo;</span>
-                </div>
-              </div>
-
-              <div class="proj-card__sources">
-                <span class="proj-arch__label">Data Sources</span>
-                <div class="proj-arch__pills">
-                  <span class="proj-arch__pill">Constitution of India</span>
-                  <span class="proj-arch__pill">BNS 2023</span>
-                  <span class="proj-arch__pill">BNSS 2023</span>
-                  <span class="proj-arch__pill">BSA 2023</span>
-                  <span class="proj-arch__pill">IPC 1860</span>
-                  <span class="proj-arch__pill">CrPC 1973</span>
-                  <span class="proj-arch__pill">Evidence Act 1872</span>
-                  <span class="proj-arch__pill">Central Acts</span>
-                </div>
-              </div>
-
-              <figure class="proj-card__gallery" aria-label="India Legal AI project gallery">
-                <img src="assets/home.png" alt="India Legal AI dashboard preview" />
-              </figure>
+              <a href="https://github.com/Bharadwaj-Sathya/india-legal-ai" target="_blank" rel="noopener noreferrer"
+                class="btn btn--primary">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" /></svg>
+                View on GitHub
+              </a>
             </div>
+            <div class="showcase__stage">
+              <div class="window">
+                <div class="window__back" aria-hidden="true"></div>
+                <div class="window__frame">
+                  <div class="window__bar" aria-hidden="true"><i></i><i></i><i></i></div>
+                  <img src="assets/home.png" width="2560" height="1246" loading="lazy"
+                    alt="India Legal AI home screen: search, example questions and a box for asking a legal question" />
+                </div>
+                <span class="window__chip window__chip--a" aria-hidden="true">Hybrid RAG</span>
+                <span class="window__chip window__chip--b" aria-hidden="true">IPC &rarr; BNS mapping</span>
+                <span class="window__chip window__chip--c" aria-hidden="true">Cited answers</span>
+              </div>
+            </div>
+          </div>
 
-            <div class="proj-card__footer">
-              <span class="proj-arch__label">Built with</span>
-              <ul class="tag-list proj-card__tags">
+          <!-- Pipeline walkthrough -->
+          <div class="flow" id="flow" data-reveal>
+            <h4 class="project__sub">From a legal PDF to a cited answer</h4>
+            <ol class="flow__rail">
+              <li><button type="button" class="flow__step" data-step="0" aria-pressed="false">Legal PDFs</button></li>
+              <li><button type="button" class="flow__step" data-step="1" aria-pressed="false">Ingestion</button></li>
+              <li><button type="button" class="flow__step" data-step="2" aria-pressed="false">Chunking</button></li>
+              <li><button type="button" class="flow__step" data-step="3" aria-pressed="false">Embeddings</button></li>
+              <li><button type="button" class="flow__step" data-step="4" aria-pressed="false">Hybrid Retrieval</button></li>
+              <li><button type="button" class="flow__step" data-step="5" aria-pressed="false">Reranking</button></li>
+              <li><button type="button" class="flow__step" data-step="6" aria-pressed="false">LLM</button></li>
+              <li><button type="button" class="flow__step" data-step="7" aria-pressed="false">Cited Answer</button></li>
+            </ol>
+            <ol class="flow__track">
+              <li class="flow__card" data-step="0">
+                <span class="flow__num" aria-hidden="true">1</span>
+                <h5 class="flow__name">Legal PDFs</h5>
+                <p class="flow__desc">The Constitution of India and Central Acts, in current and historical versions.</p>
+                <ul class="flow__tags"><li>Constitution of India</li><li>BNS 2023</li><li>BNSS 2023</li><li>BSA 2023</li><li>IPC 1860</li><li>CrPC 1973</li><li>Evidence Act 1872</li><li>Central Acts</li></ul>
+              </li>
+              <li class="flow__card" data-step="1">
+                <span class="flow__num" aria-hidden="true">2</span>
+                <h5 class="flow__name">Ingestion</h5>
+                <p class="flow__desc">Text is extracted from each source document.</p>
+                <ul class="flow__tags"><li>PyMuPDF</li></ul>
+              </li>
+              <li class="flow__card" data-step="2">
+                <span class="flow__num" aria-hidden="true">3</span>
+                <h5 class="flow__name">Chunking</h5>
+                <p class="flow__desc">Acts are split so a single section, subsection or clause can be retrieved.</p>
+                <ul class="flow__tags"><li>Section</li><li>Subsection</li><li>Clause</li></ul>
+              </li>
+              <li class="flow__card" data-step="3">
+                <span class="flow__num" aria-hidden="true">4</span>
+                <h5 class="flow__name">Embeddings</h5>
+                <p class="flow__desc">Each chunk becomes a vector that captures its meaning.</p>
+                <ul class="flow__tags"><li>BGE Embeddings</li><li>pgvector</li></ul>
+              </li>
+              <li class="flow__card" data-step="4">
+                <span class="flow__num" aria-hidden="true">5</span>
+                <h5 class="flow__name">Hybrid Retrieval</h5>
+                <p class="flow__desc">Semantic and keyword search run together to find the relevant provisions.</p>
+                <ul class="flow__tags"><li>pgvector</li><li>BM25</li></ul>
+              </li>
+              <li class="flow__card" data-step="5">
+                <span class="flow__num" aria-hidden="true">6</span>
+                <h5 class="flow__name">Reranking</h5>
+                <p class="flow__desc">Candidates are reordered so the most relevant provisions come first.</p>
+                <ul class="flow__tags"><li>Reranker</li></ul>
+              </li>
+              <li class="flow__card" data-step="6">
+                <span class="flow__num" aria-hidden="true">7</span>
+                <h5 class="flow__name">LLM</h5>
+                <p class="flow__desc">The retrieved provisions are turned into a clear explanation.</p>
+                <ul class="flow__tags"><li>LLMs</li><li>LangChain</li></ul>
+              </li>
+              <li class="flow__card" data-step="7">
+                <span class="flow__num" aria-hidden="true">8</span>
+                <h5 class="flow__name">Cited Answer</h5>
+                <p class="flow__desc">The reply links back to its sources and is checked before you rely on it.</p>
+                <ul class="flow__tags"><li>Source citations</li><li>Hallucination detection</li><li>Confidence scoring</li></ul>
+              </li>
+            </ol>
+          </div>
+
+          <div class="project__details" data-reveal>
+            <div>
+              <h4 class="project__sub">What it does</h4>
+              <ul class="project__caps">
+                <li>Legal section discovery</li>
+                <li>Constitution &amp; Act-based Q&amp;A</li>
+                <li>Historical-to-current law mapping</li>
+                <li>Hybrid semantic + keyword search</li>
+                <li>Section, subsection &amp; clause retrieval</li>
+                <li>Source citations &amp; evidence tracking</li>
+                <li>Hallucination detection &amp; confidence scoring</li>
+                <li>Conversational legal document Q&amp;A</li>
+              </ul>
+            </div>
+            <div>
+              <h4 class="project__sub">What you can ask</h4>
+              <ul class="project__asks">
+                <li>&ldquo;What is Section 420?&rdquo;</li>
+                <li>&ldquo;Current equivalent of IPC 420?&rdquo;</li>
+                <li>&ldquo;Explain Article 21 in simple language.&rdquo;</li>
+                <li>&ldquo;What is Section 318(4) of BNS?&rdquo;</li>
+                <li>&ldquo;Difference between IPC and BNS?&rdquo;</li>
+              </ul>
+            </div>
+            <div class="project__built">
+              <h4 class="project__sub">Built with</h4>
+              <ul class="tag-list">
                 <li class="tag">Python</li>
                 <li class="tag">FastAPI</li>
                 <li class="tag">Next.js</li>
@@ -602,15 +573,9 @@
                 <li class="tag">PyMuPDF</li>
               </ul>
             </div>
+          </div>
 
-            <div class="proj-card__side-accent" aria-hidden="true">
-              <div class="proj-card__side-dot"></div>
-              <div class="proj-card__side-line"></div>
-              <div class="proj-card__side-dot"></div>
-            </div>
-          </article>
-
-        </div>
+        </article>
 
         <p class="projects__more" aria-hidden="true">
           <span class="projects__more-line"></span>
@@ -629,47 +594,48 @@
         </header>
 
         <div class="about__grid">
-          <div class="about__text" data-reveal>
-            <p>
-              I'm an AI &amp; Data Science Engineer with 5+ years of experience across AI agent
-              engineering, cloud infrastructure, and full-stack development. Most of my recent
-              work has been building production-grade AI agents on AWS Bedrock and connecting
-              them to the tools organizations already depend on — Splunk, Datadog, Kubernetes —
-              through multi-server MCP architectures, so automation plugs into real workflows
-              instead of living beside them.
+          <div class="about__intro" data-reveal>
+            <p class="about__lead">
+              I like the seam between a <em class="about__model">model</em> and the
+              <em class="about__system">system</em> around it. That's usually where the real engineering is.
             </p>
-            <p>
-              Before that, I worked at the model layer directly: building classification and
-              forecasting models, shipping IoT-connected monitoring, and designing the databases
-              and APIs underneath. I like the seam between a model and the system around it —
-              that's usually where the real engineering is.
+            <p class="about__body">
+              I'm an AI &amp; Data Science Engineer with 5+ years of experience across AI agent
+              engineering, cloud infrastructure, and full-stack development.
             </p>
           </div>
 
-          <aside class="about__facts" data-reveal aria-label="Quick facts">
-            <dl>
-              <div class="about__fact">
-                <dt>Based in</dt>
-                <dd>Telangana, India</dd>
-              </div>
-              <div class="about__fact">
-                <dt>Currently</dt>
-                <dd>Data Science Engineer, Genpact</dd>
-              </div>
-              <div class="about__fact">
-                <dt>Education</dt>
-                <dd>
-                  B.Tech, Computer Science &amp; Engineering<br />
-                  <small>Swarna Bharathi IST, Khammam · 2015–2019</small>
-                </dd>
-              </div>
-              <div class="about__fact">
-                <dt>Focus</dt>
-                <dd>AI - Machine Learning, NLP, Generative AI, LLM, AI Agents</dd>
-              </div>
-            </dl>
-          </aside>
+          <!-- scene3d.js draws the model (sphere) inside its system (cube) here -->
+          <div class="about__stage" id="aboutStage" aria-hidden="true">
+            <span class="about__caption">// pick a card to isolate it</span>
+          </div>
+
+          <div class="about__sides" data-reveal>
+            <article class="side side--model" data-focus="model">
+              <h3><button type="button" class="side__btn" aria-pressed="false">The model</button></h3>
+              <p>
+                Where I started: building classification and forecasting models, shipping IoT-connected
+                monitoring, and designing the databases and APIs underneath.
+              </p>
+            </article>
+            <article class="side side--system" data-focus="system">
+              <h3><button type="button" class="side__btn" aria-pressed="false">The system</button></h3>
+              <p>
+                Most of my recent work: production-grade AI agents on AWS Bedrock, connected to the tools
+                organizations already depend on (Splunk, Datadog, Kubernetes) through multi-server MCP
+                architectures, so automation plugs into real workflows instead of living beside them.
+              </p>
+            </article>
+          </div>
         </div>
+
+        <dl class="facts" data-reveal>
+          <div class="facts__item"><dt>Based in</dt><dd>Telangana, India</dd></div>
+          <div class="facts__item"><dt>Currently</dt><dd>Data Science Engineer, Genpact</dd></div>
+          <div class="facts__item"><dt>Education</dt><dd>B.Tech, Computer Science &amp; Engineering
+              <small>Swarna Bharathi IST, Khammam · 2015–2019</small></dd></div>
+          <div class="facts__item"><dt>Focus</dt><dd>AI - Machine Learning, NLP, Generative AI, LLM, AI Agents</dd></div>
+        </dl>
       </div>
     </section>
 
@@ -733,7 +699,9 @@
     </div>
   </footer>
 
+  <script src="scene3d.js"></script>
   <script src="main.js"></script>
+  <script src="sound.js"></script>
 </body>
 
 </html>
