@@ -3,7 +3,7 @@
   Bharadwaj I V V S
 </h1>
 
-<h3 align="center">AI & Data Science Engineer · AWS Bedrock · MCP Architectures · LLM Agents</h3>
+<h3 align="center">AI Engineer · AWS Bedrock · MCP Architectures · LLM Agents</h3>
 
 <p align="center">
   <a href="https://www.linkedin.com/in/bharadwajsathya/" target="_blank">
@@ -12,8 +12,8 @@
   <a href="https://github.com/Bharadwaj-Sathya" target="_blank">
     <img src="https://img.shields.io/badge/GitHub-Bharadwaj--Sathya-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub"/>
   </a>
-  <a href="mailto:bharadwjinamahanthi@gmail.com">
-    <img src="https://img.shields.io/badge/Email-bharadwjinamahanthi@gmail.com-EA4335?style=flat-square&logo=gmail&logoColor=white" alt="Email"/>
+  <a href="mailto:bharadwajinamahanthi@gmail.com">
+    <img src="https://img.shields.io/badge/Email-bharadwajinamahanthi@gmail.com-EA4335?style=flat-square&logo=gmail&logoColor=white" alt="Email"/>
   </a>
   <a href="https://drive.google.com/file/d/1_zDbIYRkHit-T9xAU_2TZMgwF21wh4JJ/view?usp=sharing" target="_blank">
     <img src="https://img.shields.io/badge/Resume-View%20PDF-6C63FF?style=flat-square&logo=googledrive&logoColor=white" alt="Resume"/>
@@ -28,7 +28,7 @@
 
 ## 👨‍💻 About Me
 
-AI & Data Science Engineer with **5+ years** of experience across AI agent engineering, cloud infrastructure, and full-stack development. I build production-grade AI agents on **AWS Bedrock** and connect them to the tools organizations already depend on — Splunk, Datadog, Kubernetes — through **multi-server MCP architectures**, so automation plugs into real workflows instead of living beside them.
+AI Engineer with **6+ years** of experience across machine learning, AI agents, and full-stack development. I build production-grade AI agents on **AWS Bedrock** and connect them to the tools organizations already depend on — Splunk, Datadog, Kubernetes — through **multi-server MCP architectures**, so automation plugs into real workflows instead of living beside them.
 
 - 🤖 Building **production AI agents** on AWS Bedrock with Claude Sonnet
 - 🔗 Architecting **multi-server MCP solutions** for unified observability & incident response  
@@ -75,7 +75,7 @@ AI & Data Science Engineer with **5+ years** of experience across AI agent engin
 
 | Period | Role | Company |
 |--------|------|---------|
-| Jul 2022 – Present | **Data Science Engineer** | Genpact, Telangana |
+| Jul 2022 – Present | **AI Engineer** | Genpact, Telangana |
 | Dec 2020 – Jun 2022 | Junior Data Science Engineer | LogiQ Dreams, Kerala |
 | Apr 2018 – May 2018 | Software Intern | PSQUARE Groups, Visakhapatnam |
 
@@ -89,28 +89,26 @@ AI & Data Science Engineer with **5+ years** of experience across AI agent engin
 
 ## 🚀 Featured Project
 
-### 🇮🇳 India Legal AI
-> **AI-Powered Indian Legal Knowledge Assistant**
+### 🇮🇳 Indian Legal AI
+> **RAG-Powered Legal Research Assistant**
 
-An evidence-grounded AI assistant that helps users understand the Constitution of India, Indian laws, legal sections, and historical-to-current legal provisions. Uses Hybrid RAG to retrieve relevant provisions from authoritative legal documents and generate clear, citation-backed explanations.
+A RAG assistant that answers plain-language questions on 831 Indian central laws and cites the sections used. Hybrid search finds the relevant provisions and a locally hosted Gemma 4 model explains them.
 
 **Core LLM Pipeline:**
-`Legal PDFs` → `Ingestion` → `Chunking` → `Embeddings` → `Hybrid Retrieval` → `Reranking` → `LLM` → `Cited Answer`
+`Indian Laws` → `Ingestion` → `Chunking` → `Embeddings` → `Section Lookup` → `Hybrid Search` → `LLM` → `Cited Answer`
 
 **Built with:**
-`Python` `FastAPI` `Next.js` `TypeScript` `PostgreSQL` `pgvector` `BM25` `BGE Embeddings` `Reranker` `LLMs` `LangChain` `Langfuse` `Redis` `Docker` `PyMuPDF`
+`Python` `FastAPI` `React` `TypeScript` `LangChain` `Gemma 4` `Ollama` `ChromaDB` `BM25` `SQLite`
 
 **Key capabilities:**
-- ⚖️ Legal section discovery
-- 📖 Constitution & Act-based question answering
-- 🔄 Historical-to-current law mapping (IPC → BNS)
-- 🔎 Hybrid semantic + keyword search
-- 📑 Section, subsection & clause retrieval
-- 🔗 Source citations & evidence tracking
-- 🛡️ Hallucination detection & confidence scoring
-- 💬 Conversational legal document Q&A
+- 💬 Plain-language questions on 831 central laws
+- 🔗 Answers that cite the sections used
+- 🔎 Hybrid semantic + keyword search, plus direct section lookup
+- 📖 Law browsing, section by section
+- 🔄 Old and new criminal laws compared (IPC → BNS)
+- ♻️ Updates that download only changed laws
 
-**Data Sources:** Constitution of India · BNS 2023 · BNSS 2023 · BSA 2023 · IPC 1860 · CrPC 1973 · Indian Evidence Act 1872 · Central Acts
+**Data Sources:** India Code · Constitution of India · BNS 2023 · BNSS 2023 · BSA 2023 · IPC 1860 · CrPC 1973 · Indian Evidence Act 1872 · Central Acts
 
 **Example queries:**
 > *"What is Section 420?"* · *"Current equivalent of IPC 420?"* · *"Explain Article 21 in simple language."* · *"What is Section 318(4) of BNS?"*
@@ -141,7 +139,7 @@ Swarna Bharathi Institute of Science & Technology · Khammam, India · 2015–20
 
 | | |
 |---|---|
-| 📧 Email | [bharadwjinamahanthi@gmail.com](mailto:bharadwjinamahanthi@gmail.com) |
+| 📧 Email | [bharadwajinamahanthi@gmail.com](mailto:bharadwajinamahanthi@gmail.com) |
 | 💼 LinkedIn | [linkedin.com/in/bharadwajsathya](https://www.linkedin.com/in/bharadwajsathya/) |
 | 🐙 GitHub | [github.com/Bharadwaj-Sathya](https://github.com/Bharadwaj-Sathya) |
 | 📱 Phone | +91 96660 33443 |

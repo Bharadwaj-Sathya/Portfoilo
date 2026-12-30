@@ -366,9 +366,10 @@
     uniform mat3 uSpin, uView;
     uniform vec3 uAt, uEye, uPal[6];
     uniform vec2 uShift;
+    uniform vec3 uTouch[2], uWave[3];        // glows: x, y, strength; shockwaves: x, y, age
     uniform float uAspect, uFocal, uTime, uForm, uShell, uPoint, uPx, uActive, uFocus, uWrap, uAlpha;
     varying vec3 vCol;
-    varying float vA, vPath, vSeed;
+    varying float vA, vPath, vSeed, vHot;
 
     void main() {
       vec3 p = aPos;
@@ -393,13 +394,30 @@
       float w = -v.z;
       gl_Position = vec4(v.x * uFocal / uAspect + uShift.x * w, v.y * uFocal + uShift.y * w, 0.0, w);
 
+      // The reader's touch, measured on the screen: 1 = half its height
+      float hot = 0.0, ring = 0.0;
+      if (w > 0.1) {
+        vec2 scr = vec2(gl_Position.x * uAspect, gl_Position.y) / w, push = vec2(0.0);
+        for (int k = 0; k < 2; k++) {
+          vec2 d = scr - uTouch[k].xy;
+          float g = uTouch[k].z * exp(-dot(d, d) * 26.0);
+          hot += g; push += d * g * 0.22;
+        }
+        for (int k = 0; k < 3; k++) {
+          vec2 d = scr - uWave[k].xy;
+          float far = length(d), g = exp(-pow((far - uWave[k].z * 1.5) * 8.0, 2.0) - uWave[k].z * 1.5);
+          ring += g; push += d / max(far, 0.01) * g * 0.09;
+        }
+        gl_Position.xy += push * vec2(1.0 / uAspect, 1.0) * w;
+      }
+
       float a = smoothstep(0.12, 1.3, w) * exp(-pow(max(w, 0.0) / 21.0, 2.0)) * back * mix(0.35, 1.0, t);
       float lit = exp(-pow((aTag.x - uActive) * 1.5, 2.0));
       a *= mix(1.0, mix(0.2, 1.25, lit), uFocus);
 
       if (uPoint > 0.5) {
         float px = aLook.y * uPx * uFocal / max(w, 0.05);
-        gl_PointSize = clamp(px, 1.0, 420.0);
+        gl_PointSize = clamp(px * (1.0 + (ring + hot * 0.4) * step(aLook.y, 0.2)), 1.0, 420.0);
         a *= min(px, 1.0) * mix(1.0, 0.13, smoothstep(0.2, 0.5, aLook.y));   // big ones are soft glows
       } else a *= aLook.y;
 
@@ -407,7 +425,8 @@
       vec3 c1 = uPal[0], c2 = uPal[0];
       for (int k = 0; k < 6; k++) { if (k == i) c1 = uPal[k]; if (k == i + 1) c2 = uPal[k]; }
       vCol = mix(c1, c2, fract(aLook.x));
-      vA = a * uAlpha;
+      vA = a * uAlpha * (1.0 + (hot * 1.8 + ring * 4.0) * mix(1.0, 0.12, uPoint * smoothstep(0.1, 0.4, aLook.y)));
+      vHot = min(hot * 0.25 + ring, 1.0);
       vPath = aTag.y;
       vSeed = uWrap > 0.0 || uPoint < 0.5 ? floor(seed * 5.0) / 5.0 : 0.0;
     }`;
@@ -418,7 +437,7 @@
     uniform vec4 uQuiet;         // text to keep readable: centre, half size (px)
     uniform float uHush;
     varying vec3 vCol;
-    varying float vA, vPath, vSeed;
+    varying float vA, vPath, vSeed, vHot;
     void main() {
       float a = vA;
       if (uPoint > 0.5) a *= smoothstep(0.5, 0.08, length(gl_PointCoord - 0.5));
@@ -429,7 +448,7 @@
         float s = fract(vPath - uTime * 0.32 + vSeed);
         fire = smoothstep(0.80, 0.97, s) * smoothstep(1.0, 0.985, s);
       }
-      vec3 c = mix(vCol, vec3(1.0), fire * 0.65);
+      vec3 c = mix(vCol, vec3(1.0), max(fire, vHot) * 0.65);
       gl_FragColor = vec4(c, min(a * (1.0 + fire * 2.6), 1.0));
     }`;
 
@@ -562,27 +581,38 @@
   /* ---------- labels pinned to things in the world ---------- */
   const layerEl = document.getElementById('labels');
   const labels = [];
+  let still = false, turn = 0;                            // turn: how far the brain has spun by itself
   function label(text, stop, hue, group, at, big) {
     const el = document.createElement('span');
     el.className = 'label' + (big ? ' label--chip' : '');
     el.style.setProperty('--c', `var(--dot-${hue + 1})`);
     el.textContent = text;
     layerEl.append(el);
-    labels.push({ el, stop, group, at, shown: -1 });
+    const l = { el, text, stop, group, at, shown: -1 };
+    labels.push(l);
+    return l;
   }
+  const open = (l, skill) => {                            // a label that leads to a skill in the list
+    l.el.classList.add('label--open');
+    l.el.addEventListener('pointerenter', () => { still = true; });     // holds still to be clicked
+    l.el.addEventListener('pointerleave', () => { still = false; });
+    l.el.addEventListener('click', () => document.dispatchEvent(new CustomEvent('skill:open', { detail: skill })));
+  };
   ['Deep Learning', 'Generative AI', 'Computer Vision', 'NLP', 'Machine Learning'].forEach((t, i) => {
     const y = 1.3 - i * 0.6, a = i * 2.4 + 0.5, r = 1.95 - Math.abs(y) * 0.35;
     const p = [Math.cos(a) * r, y, Math.sin(a) * r];
-    label(t, 'hero', [1, 2, 3, 0, 4][i], 0, () => spin(p), true);
+    open(label(t, 'hero', [1, 2, 3, 0, 4][i], 0, () => spin(p), true), ['TensorFlow', 'Claude', 'OpenCV', 'NLP', 'scikit-learn'][i]);
   });
   if (!small.matches) {
     ['Current', 'equivalent', 'of', 'IPC', '420', '?'].forEach((t, i) =>
       label(t, 'projects', 1, i, () => [tokenX(i), TOKEN_Y - 0.36, blockZ(clamp(state.active, 0, BLOCKS - 1))]));
-    skillEls.forEach((list, g) => list.forEach((t, i) => {
-      const p = skillAt(g, i, list.length);
-      label(t, 'stack', HUE_OF[g], g, () => add(p, [0, -0.17, 0]));
-    }));
   }
+  skillEls.forEach((list, g) => list.forEach((t, i) => {    // phones have room only for the chosen one
+    const p = skillAt(g, i, list.length);
+    const l = label(t, 'stack', HUE_OF[g], g, () => add(p, [0, -0.17, 0]));
+    l.skill = true;
+    open(l, t);
+  }));
 
   /* ---------- state ---------- */
   let W, H, dpr, maxDpr = 2, time = 0, last = 0, frameId = 0, alive = true, slow = 0, thin = 1, bloom = true;
@@ -611,22 +641,58 @@
 
   /* ---------- input ---------- */
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
-  const drag  = { on: false, x: 0, y: 0, yaw: 0, pitch: 0, vel: 0 };
-  const hero  = document.getElementById('hero');
+  const drag  = { on: false, x: 0, y: 0, yaw: 0, pitch: 0, vel: 0, far: 0 };
+  const orbit = { yaw: 0, pitch: 0 };                     // looking around a stop; settles back when released
+  const glow  = { x: 0, y: 0, on: 0, want: 0 };           // the cursor
+  const waves = [0, 1, 2].map(() => ({ x: 0, y: 0, born: -99 }));
+  const pick  = { name: null, hover: null, wave: null, x: 0, y: 0, on: 0, lit: false };
+  const toScreen = (x, y) => [(x / W * 2 - 1) * W / H, 1 - y / H * 2];
+  function fire(x, y) {                                   // a shockwave through the neurons
+    const [sx, sy] = toScreen(x, y);
+    waves.unshift(Object.assign(waves.pop(), { x: sx, y: sy, born: time }));
+  }
   window.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' || drag.on) { [glow.x, glow.y] = toScreen(e.clientX, e.clientY); glow.want = 1; }
     if (e.pointerType === 'mouse') { mouse.x = e.clientX / W * 2 - 1; mouse.y = e.clientY / H * 2 - 1; }
     if (!drag.on) return;
-    drag.vel = (e.clientX - drag.x) * 0.008;
-    drag.yaw += drag.vel;
-    drag.pitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.006, -0.9, 0.9);
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.far += Math.abs(dx) + Math.abs(dy);
+    if (state.stop === 'hero') {                          // the brain itself turns
+      drag.vel = dx * 0.008;
+      drag.yaw += drag.vel;
+      drag.pitch = clamp(drag.pitch + dy * 0.006, -0.9, 0.9);
+    } else {
+      orbit.yaw = clamp(orbit.yaw - dx * 0.004, -1.1, 1.1);
+      orbit.pitch = clamp(orbit.pitch + dy * 0.003, -0.5, 0.6);
+    }
     drag.x = e.clientX; drag.y = e.clientY;
   }, { passive: true });
-  hero.addEventListener('pointerdown', e => {
-    if (e.target.closest('.panel') || intro) return;
-    drag.on = true; drag.x = e.clientX; drag.y = e.clientY; drag.vel = 0;
-    hero.classList.add('dragging');
+  document.querySelector('main').addEventListener('pointerdown', e => {
+    if (e.target.closest('.panel__body') || intro || e.button) return;
+    drag.on = true; drag.far = 0; drag.x = e.clientX; drag.y = e.clientY; drag.vel = 0;
+    root.classList.add('dragging');
   });
-  ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, () => { drag.on = false; hero.classList.remove('dragging'); }));
+  ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, e => {
+    if (drag.on && t === 'pointerup' && drag.far < 8) {   // a click, not a drag
+      fire(e.clientX, e.clientY);
+      document.dispatchEvent(new CustomEvent('scene:fire', { detail: 1 - e.clientY / H }));   // heard by sound.js
+    }
+    if (e.pointerType !== 'mouse') glow.want = 0;
+    drag.on = false;
+    root.classList.remove('dragging');
+  }));
+  root.addEventListener('pointerleave', () => { glow.want = 0; });
+
+  // From the skills list and the example questions (main.js)
+  document.addEventListener('skill:hover', e => { pick.hover = e.detail; });
+  document.addEventListener('skill:pick', e => {
+    pick.name = e.detail;
+    pick.wave = labels.find(l => l.skill && l.text === e.detail) || null;
+    labels.forEach(l => l.el.classList.toggle('on', Boolean(l.skill && l.text === e.detail)));
+  });
+  const tokens = labels.filter(l => l.stop === 'projects');
+  document.addEventListener('question:ask', e => tokens.forEach((l, i) => { l.el.textContent = e.detail[i]; }));
+  document.addEventListener('question:step', e => { pick.wave = tokens[e.detail % TOKENS] || null; });
 
   /* ---------- frame ---------- */
   function bind(buf) {
@@ -660,6 +726,10 @@
     gl.uniform4f(U.uQuiet, q.x * dpr * scale, (H - q.y) * dpr * scale, q.w * dpr * scale, q.h * dpr * scale);
     gl.uniform1f(U.uHush, q.on * (1 - intro));   // the text is not there yet during the intro
 
+    const seen = 1 - intro;
+    gl.uniform3fv(U.uTouch, [glow.x, glow.y, glow.on * seen, pick.x, pick.y, pick.on]);
+    gl.uniform3fv(U.uWave, waves.flatMap(v => [v.x, v.y, Math.min(9, time - v.born)]));
+
     const draw = (m, o) => {
       gl.uniformMatrix3fv(U.uSpin, false, o.spin || IDENTITY);
       gl.uniform3f(U.uAt, 0, 0, 0);
@@ -689,6 +759,7 @@
   }
 
   function placeLabels(cam, view, focal, at) {
+    pick.lit = false;
     labels.forEach(l => {
       let o = 0;
       if (l.stop === at.id && at.travel < 0.4) {
@@ -700,14 +771,17 @@
           const px = (x * focal / (W / H) / w + cam.shift[0] + 1) * W / 2, py = (1 - y * focal / w - cam.shift[1]) * H / 2;
           if (at.id === 'hero') o = clamp(1 - at.p * 5) * clamp(1 - intro * 5) * clamp(formed * 3 - 2) * (0.45 + 0.55 * clamp((v[2] + 1.6) / 3.2));
           else if (at.id === 'projects') o = clamp((at.p - 0.17) * 20) * clamp(1 - at.travel * 4);
+          else if (small.matches && l.text !== pick.name) o = 0;
           else o = clamp(1.4 - Math.abs(l.group - state.active) * 3) * clamp(1 - at.travel * 4);
           const q = trip.quiet();                         // never on top of the text
           if (px + half > q.x - q.w && px - half < q.x + q.w && py > q.y - q.h - 20 && py < q.y + q.h + 20) o = 0;
+          if (o > 0.6 && l.skill && l.text === (pick.hover || pick.name)) { [pick.x, pick.y] = toScreen(px, py - 24); pick.lit = true; }
+          if (o > 0.6 && l === pick.wave && Math.abs(smooth - window.scrollY) < 40) { fire(px, py - 24); pick.wave = null; }
           const cx = at.id === 'hero' ? clamp(px, half, W - half) : px;
           if (o > 0) l.el.style.transform = `translate(${cx.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
         }
       }
-      if (Math.abs(o - l.shown) > 0.01 || (o === 0) !== (l.shown === 0)) { l.el.style.opacity = o.toFixed(2); l.shown = o; }
+      if (Math.abs(o - l.shown) > 0.01 || (o === 0) !== (l.shown === 0)) { l.el.style.opacity = o.toFixed(2); if (o <= 0.3 && l.el.matches('.live:hover')) still = false; l.el.classList.toggle('live', o > 0.3); l.shown = o; }
     });
   }
 
@@ -724,9 +798,16 @@
     if (Math.abs(smooth - window.scrollY) < 0.3) smooth = window.scrollY;
     speed = lerp(speed, clamp(Math.abs(smooth - before) / Math.max(dt, 0.001) / H / 2.5), 1 - Math.exp(-dt * 6));
 
-    mouse.sx = lerp(mouse.sx, mouse.x, 1 - Math.exp(-dt * 4));
-    mouse.sy = lerp(mouse.sy, mouse.y, 1 - Math.exp(-dt * 4));
+    if (!still) {
+      turn += dt * 0.2;
+      mouse.sx = lerp(mouse.sx, mouse.x, 1 - Math.exp(-dt * 4));
+      mouse.sy = lerp(mouse.sy, mouse.y, 1 - Math.exp(-dt * 4));
+    }
     if (!drag.on) { drag.yaw += drag.vel; drag.vel *= 0.95; }
+    const soon = 1 - Math.exp(-dt * 7);
+    glow.on = lerp(glow.on, glow.want, soon);
+    pick.on = lerp(pick.on, pick.lit ? 1 : 0, soon);
+    if (!drag.on) { orbit.yaw *= Math.exp(-dt * 1.6); orbit.pitch *= Math.exp(-dt * 1.6); }
     formed = Math.min(1, formed + Math.min(raw, 100) / 1900);
     if (!root.classList.contains('intro')) intro = Math.max(0, intro - Math.min(raw, 100) / 1300);
 
@@ -741,6 +822,11 @@
     if (phone) cam.eye = add(cam.at, add(cam.eye, cam.at, -1), at.id === 'hero' ? 1 + 0.7 * (1 - at.p) * (1 - ease(intro)) + 0.35 * ease(intro) : 1.45);
     const k = ease(intro);
     cam.shift = [cam.shift[0] * (1 - k), lerp(cam.shift[1], 0.22, k)];
+    if (at.id !== 'hero') {                               // dragged: swing around what is in view
+      const d = add(cam.eye, cam.at, -1), flat = Math.hypot(d[0], d[2]), r = Math.hypot(...d), calm = 1 - at.travel;
+      const a = Math.atan2(d[0], d[2]) + orbit.yaw * calm, b = clamp(Math.atan2(d[1], flat) + orbit.pitch * calm, -1.2, 1.2);
+      cam.eye = add(cam.at, [Math.sin(a) * Math.cos(b) * r, Math.sin(b) * r, Math.cos(a) * Math.cos(b) * r]);
+    }
     cam.eye = add(cam.eye, [mouse.sx * 0.22, -mouse.sy * 0.16, 0]);
 
     const fwd = unit(add(cam.at, cam.eye, -1)), roll = Math.sin(at.travel * Math.PI) * 0.16;
@@ -748,7 +834,7 @@
     const view = [right[0], up[0], -fwd[0], right[1], up[1], -fwd[1], right[2], up[2], -fwd[2]];
     const focal = FOCAL * (1 - 0.22 * speed);            // widens as it speeds up
 
-    const yaw = time * 0.2 + 0.9 + drag.yaw, pitch = 0.14 + drag.pitch;
+    const yaw = turn + 0.9 + drag.yaw, pitch = 0.14 + drag.pitch;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
     state.spin = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
 

@@ -208,6 +208,15 @@
     airTone.frequency.setTargetAtTime(350 + speed * 1100, t, 0.1);
   }, { passive: true });
 
+  // Neurons fired by a click on the 3D world: higher up the screen, higher the note
+  const FIRE = [220, 277.18, 329.63, 369.99, 440, 554.37, 659.25, 739.99, 880];
+  document.addEventListener('scene:fire', e => {
+    const f = FIRE[Math.max(0, Math.min(FIRE.length - 1, Math.floor(e.detail * FIRE.length)))];
+    whoosh(500, 2400, 0.45, 0.08, 0.2);
+    note(f, 0.16, 1.1);
+    note(f * 1.5, 0.06, 1.3, { at: 0.09 });
+  });
+
   const TARGETS = 'a, button, [role="button"]';
   document.addEventListener('pointerover', e => {
     if (e.pointerType !== 'mouse') return;

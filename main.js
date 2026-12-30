@@ -181,7 +181,112 @@ window.journey = (function journey() {
   window.addEventListener('resize', layout);
   if (document.fonts) document.fonts.ready.then(layout);
   window.addEventListener('load', layout);
-  return { layout, at, quiet: () => hush };
+  return { layout, at, go, on, quiet: () => hush };
+})();
+
+/* =========================================================
+   SKILLS — each one lights up in the 3D world and says where
+   it was used, read from the jobs and the project on this page
+   ========================================================= */
+(function skills() {
+  const trip = window.journey;
+  const say  = (type, detail) => document.dispatchEvent(new CustomEvent(type, { detail }));   // heard by scene3d.js
+  const project = document.getElementById('projects');
+  const places = Array.from(document.querySelectorAll('#experience .panel')).map(el => ({
+    name: el.querySelector('.role span').textContent, text: el.textContent,
+    open: () => trip.on() ? trip.go('experience', +el.dataset.from + 0.05) : el.scrollIntoView({ behavior: 'smooth' }),
+  }));
+  places.push({
+    name: document.getElementById('project-name').textContent,
+    text: project.textContent + document.getElementById('project').textContent,
+    open: () => project.scrollIntoView({ behavior: 'smooth' }),
+  });
+
+  const all = [], used = document.createElement('p');
+  let picked = null;
+  used.className = 'used';
+  used.setAttribute('role', 'status');
+
+  function pick(skill) {
+    if (picked) { picked.btn.classList.remove('on'); picked.btn.setAttribute('aria-pressed', 'false'); }
+    picked = skill === picked ? null : skill;
+    used.remove();
+    if (picked) {
+      const word = new RegExp(`(?<!\\w)${picked.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i');
+      const found = places.filter(p => word.test(p.text));
+      picked.btn.classList.add('on');
+      picked.btn.setAttribute('aria-pressed', 'true');
+      used.textContent = found.length ? `${picked.name} at work: ` : `${picked.name} is part of my toolkit.`;
+      found.forEach(p => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'used__btn'; b.textContent = `${p.name} →`;
+        b.addEventListener('click', p.open);
+        used.append(b);
+      });
+      picked.group.append(used);
+    }
+    trip.layout();
+    if (picked) trip.go('stack', (picked.g + 0.5) / 5);
+    say('skill:pick', picked && picked.name);
+  }
+
+  document.querySelectorAll('#groups .group').forEach((group, g) => group.querySelectorAll('li').forEach(li => {
+    const btn = document.createElement('button'), name = li.textContent.trim(), skill = { name, btn, group, g };
+    btn.type = 'button'; btn.className = 'skill'; btn.textContent = name;
+    btn.setAttribute('aria-pressed', 'false');
+    btn.addEventListener('click', () => pick(skill));
+    btn.addEventListener('pointerenter', () => say('skill:hover', name));
+    btn.addEventListener('pointerleave', () => say('skill:hover', null));
+    li.replaceChildren(btn);
+    all.push(skill);
+  }));
+
+  // A label clicked in the 3D world
+  document.addEventListener('skill:open', e => {
+    const skill = all.find(s => s.name === e.detail);
+    if (skill && skill !== picked) pick(skill); else if (skill) trip.go('stack', (skill.g + 0.5) / 5);
+  });
+})();
+
+/* =========================================================
+   ASK — sends an example question through the eight steps.
+   Scrolling, a tap or a key takes back control.
+   ========================================================= */
+(function ask() {
+  const trip = window.journey, STEPS = 8, PACE = 1500;
+  const buttons = Array.from(document.querySelectorAll('.ask__btn'));
+  const last = document.querySelector('#steps [data-step="7"] .step__more');
+  const answer = document.createElement('div');
+  const quote = document.createElement('p'), source = document.createElement('small');
+  let timer = 0;
+  answer.className = 'answer';
+  answer.append(quote, source);
+
+  function stop() {
+    clearTimeout(timer);
+    buttons.forEach(b => b.classList.remove('running'));
+  }
+  function run(btn) {
+    stop();
+    quote.textContent = btn.dataset.answer;
+    source.textContent = `Example answer · Source: ${btn.dataset.source}`;
+    last.prepend(answer);
+    trip.layout();
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    btn.classList.add('running');
+    document.dispatchEvent(new CustomEvent('question:ask', { detail: btn.dataset.words.split('|') }));   // heard by scene3d.js
+    let i = 0;
+    (function next() {
+      trip.go('projects', 0.2 + (i + 0.5) / STEPS * 0.8);
+      document.dispatchEvent(new CustomEvent('question:step', { detail: i }));
+      if (++i < STEPS) timer = setTimeout(next, PACE); else stop();
+    })();
+  }
+  buttons.forEach(b => {
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => run(b));
+  });
+  ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(t => window.addEventListener(t, stop, { passive: true }));
 })();
 
 /* =========================================================
